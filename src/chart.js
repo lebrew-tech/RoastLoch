@@ -210,8 +210,8 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
     else tip = compare ? tempTip + ' · ' + tr('火力 %') : tr('实线 BT，虚线 ET · 紫线火力 %')
   }
   const fields = {
-    artisan, density, readings, btRor, power: hasPower && (artisan || !!state?.power),
-    temp: state?.temp ?? artisan, variation: state?.variation ?? false, stable: !compare && data[0].stable,
+    artisan, density, readings, btRor, power: hasPower && (artisan || (state?.power ?? true)),
+    temp: artisan || (state?.temp ?? (hasTemp || btRor)), variation: state?.variation ?? false, stable: !compare && data[0].stable,
     labels: { agtron: 'AGTRON', ror: 'ROR', crack: density ? tr('爆裂声') : tr('音频'), bt: '°C',
       bt_ror: tr('豆温 ROR'), power: tr('火力 %'), agtron_variation: 'Δ AG' },
   }
