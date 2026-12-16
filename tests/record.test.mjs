@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beanColor, metrics, normalizeRecord, toMarkdown } from '../shared/record.mjs'
@@ -102,6 +102,9 @@ test('Markdown YAML 多行输入安全往返，演示标志、节点、杯测、
   const meta = readYaml(md)
   const { samples, ...fields } = r
   for (const [k, v] of Object.entries(fields)) assert.deepEqual(meta[k], v)
+  assert.equal(meta.schemaVersion, 'roast-record.v1')
+  assert.deepEqual(meta.tags, ['RoastLoch', 'demo'])
+  assert.match(md, /^# RoastLoch · 花魁/m)
   assert.equal(meta.sampleCount, samples.length)
   assert.equal(meta.metrics.dtr, 20)
   assert.match(md, /演示样本 DEMO/)
@@ -119,7 +122,7 @@ test('CLI 多炉选择、叠加、元数据、重建、冲突保护与显式替�
     rmSync(folder, { recursive: true })
   })
   const cli = fileURLToPath(new URL('../tools/ingest_roast.mjs', import.meta.url))
-  const env = { ...process.env, ROASTLAB_MARKDOWN_DIR: '' }
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^ROAST(?:LOCH|LAB)_MARKDOWN_DIR$/i.test(key)))
   const run = (...args) => spawnSync(process.execPath, [cli, '--root', folder, ...args], { cwd: folder, encoding: 'utf8', env })
   const ok = (...args) => {
     const result = run(...args)
@@ -144,7 +147,10 @@ test('CLI 多炉选择、叠加、元数据、重建、冲突保护与显式替�
   assert.equal(r.samples[0].agtron, 97)
   assert.equal(r.samples[1].bt, 170)
   assert.equal(read(card), toMarkdown(r))
+  assert.deepEqual(readYaml(read(card)).tags, ['RoastLoch'])
   assert.equal(read(indexAlias), read(index))
+  assert.equal(readYaml(read(index)).title, 'RoastLoch 烘焙年鉴')
+  assert.deepEqual(readYaml(read(index)).tags, ['RoastLoch'])
   assert.deepEqual(readYaml(read(index)).files, ['ethiopia.md'])
   assert.match(read(index), /\[水洗\]\(\.\/ethiopia\.md\)/)
   assert.match(read(index), /60 \/ 33\.3%/)
@@ -160,8 +166,12 @@ test('CLI 多炉选择、叠加、元数据、重建、冲突保护与显式替�
   assert.equal(read(indexAlias), read(index))
   assert.match(read(card), /演示样本 DEMO/)
   save(card, '')
+  const indexBefore = statSync(join(folder, indexPath))
   ok('--refresh')
   assert.equal(read(card), toMarkdown({ ...r, demo: true }))
+  const indexAfter = statSync(join(folder, indexPath))
+  assert.equal(indexAfter.ino, indexBefore.ino)
+  assert.equal(indexAfter.mtimeMs, indexBefore.mtimeMs)
   assert.match(run('next.csv', '--roast', 'unknown').stderr, /未找到/)
   assert.match(run('next.csv', '--artisan', 'bt.csv').stderr, /唯一炉次/)
   assert.match(run('next.csv', '--roast', '1', '--artisan', 'next.csv').stderr, /Artisan/)
@@ -178,19 +188,29 @@ test('CLI 多炉选择、叠加、元数据、重建、冲突保护与显式替�
   assert.equal(read('mirror/index.md'), 'user index')
   rmSync(join(mirror, 'index.md'))
   env.ROASTLAB_MARKDOWN_DIR = 'alternate'
+  env.ROASTLOCH_MARKDOWN_DIR = 'new-mirror'
   ok('--refresh', '--markdown-dir', mirror)
   assert.throws(() => read('alternate/index.md'), /ENOENT/)
+  assert.throws(() => read('new-mirror/index.md'), /ENOENT/)
   assert.equal(read('mirror/ethiopia.md'), read(card))
   assert.equal(read('mirror/ROAST_INDEX.md'), read(index))
   assert.equal(read('mirror/index.md'), read(index))
   assert.equal(read('mirror/keep.md'), 'note')
   assert.equal(read('mirror/artisan-1.md'), read('markdown/artisan-1.md'))
+  ok('--refresh')
+  assert.equal(read('new-mirror/index.md'), read(index))
+  assert.throws(() => read('alternate/index.md'), /ENOENT/)
+  delete env.ROASTLOCH_MARKDOWN_DIR
+  for (const name of ['mirror/index.md', 'mirror/ROAST_INDEX.md']) {
+    save(name, read(name).replaceAll('RoastLoch', 'RoastLab'))
+  }
   rmSync(join(folder, data + 'artisan-1.json'))
   env.ROASTLAB_MARKDOWN_DIR = mirror
   ok('--refresh')
   assert.throws(() => read('mirror/artisan-1.md'), /ENOENT/)
   assert.throws(() => read('markdown/artisan-1.md'), /ENOENT/)
   assert.equal(read('mirror/index.md'), read(index))
+  assert.equal(read('mirror/ROAST_INDEX.md'), read(index))
   save(data + 'mismatch.json', JSON.stringify(r))
   assert.match(run('--refresh').stderr, /文件名/)
 })

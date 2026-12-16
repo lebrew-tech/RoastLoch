@@ -1,5 +1,7 @@
 import { gsap } from 'gsap'
+import { markerLabels } from '../shared/i18n.mjs'
 import { clock } from './almanac.js'
+import { getLang, tr } from './lang.js'
 import { placeLabels, ribbon, sampleAt, scaleFor, series, timeDomain, timeTicks, trackBands, zoomDomain } from './telemetry.js'
 import './chart.css'
 
@@ -7,7 +9,6 @@ export { ribbon, sampleAt }
 
 const copper = '#B85A26', teal = '#2A6F68', muted = '#5E6762'
 const gridLine = 'rgba(21,25,23,.055)', divider = 'rgba(21,25,23,.12)'
-const markers = { yellow: '黄点', fc: '一爆', sc: '二爆', drop: '下豆' }
 const clamp = (n, min, max) => Math.max(min, Math.min(n, max))
 const fixed = (n, digits = 1) => n == null ? '—' : n.toFixed(digits).replace('-', '−')
 
@@ -71,7 +72,6 @@ function drawTracks(ctx, rows, data, layout, fields) {
     ctx.stroke()
   }
   const ticks = timeTicks(domain, right - left)
-  const tickLabels = { agtron: 'AGTRON', ror: 'ROR', crack: fields.density ? 'CRACK' : 'AUDIO', bt: '°C', agtron_variation: 'Δ AG' }
   for (const time of ticks) {
     const px = x(time)
     grid(px, top, px, bottom, gridLine)
@@ -109,12 +109,12 @@ function drawTracks(ctx, rows, data, layout, fields) {
       ctx.rotate(-Math.PI/2)
       ctx.font = '500 10px "IBM Plex Mono", monospace'
       ctx.textAlign = 'center'
-      ctx.fillText(tickLabels[key], 0, 0, bandHeight - 2)
+      ctx.fillText(fields.labels[key], 0, 0, bandHeight - 2)
       ctx.restore()
     }
     if (!scale) {
       ctx.textAlign = 'center'
-      ctx.fillText('无' + ({agtron:'色值',ror:' ROR ',crack:'音频'})[key] + '数据', (left+right)/2, (start+end)/2)
+      ctx.fillText(tr('无{channel}数据', { channel: fields.labels[key] }), (left+right)/2, (start+end)/2)
       continue
     }
     maps[key] = y
@@ -167,9 +167,10 @@ const icons = [
   '<path d="M2 12V8m4 4V3m4 9V5m4 7V9"/>',
 ]
 
-function readout(records, { density, artisan }) {
-  const titles = artisan ? ['TIME', 'BT °C', 'ET °C'] : ['TIME', 'AGTRON', 'ROR', density ? 'CRACK /s' : 'AUDIO']
-  const units = { density: '次/s', level: '音量档位', '': '音频值' }
+function readout(records, { density, artisan, labels }) {
+  const titles = artisan ? [tr('时间'), 'BT °C', 'ET °C']
+    : [tr('时间'), labels.agtron, labels.ror, labels.crack + (density ? ' /s' : '')]
+  const units = { density: tr('次/s'), level: tr('音量档位'), '': tr('音频值') }
   const mixed = records.some(r => r.roast.audioUnit !== records[0].roast.audioUnit)
   return titles.map((title, i) => `<div class="meter-read">
     <div class="meter-title"><svg viewBox="0 0 16 16" aria-hidden="true">${icons[i]}</svg>${title}</div>
@@ -177,7 +178,8 @@ function readout(records, { density, artisan }) {
   </div>`).join('')
 }
 
-export function mountChart(host, record, { second = 0, onSeek, compare, alignFC } = {}) {
+export function mountChart(host, record, { second = 0, onSeek, compare, alignFC, state } = {}) {
+  const markers = markerLabels(getLang())
   const records = compare ? [record, compare] : [record]
   const data = records.map(series)
   let rows = data.flatMap(s => s.samples)
@@ -186,28 +188,29 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC 
   const hasTemp = rows.some(p => p.bt != null || p.et != null)
   const hasVariation = rows.some(p => p.agtron_variation != null)
   const artisan = hasTemp && !rows.some(s => s.agtron != null || s.ror != null || s.crack != null)
+  const density = records.every(r => r.roast.audioUnit === 'density')
   const fields = {
-    artisan, temp: artisan, variation: false, stable: !compare && data[0].stable,
-    density: records.every(r => r.roast.audioUnit === 'density'),
+    artisan, density, temp: state?.temp ?? artisan, variation: state?.variation ?? false, stable: !compare && data[0].stable,
+    labels: { agtron: 'AGTRON', ror: 'ROR', crack: density ? tr('爆裂声') : tr('音频'), bt: '°C', agtron_variation: 'Δ AG' },
   }
-  let time = second - offsets[0], domain = full, layout
+  let time = state?.time ?? second - offsets[0], domain = state?.zoom ?? full, layout
   const meter = document.createElement('section')
   meter.className = 'roast-meter' + (compare ? ' meter-dual' : '')
-  meter.setAttribute('aria-label', compare ? '双炉叠加仪表' : '烘焙回放仪表')
+  meter.setAttribute('aria-label', compare ? tr('双炉叠加仪表') : tr('烘焙回放仪表'))
   meter.innerHTML = `<div class="meter-reads">${readout(records, fields)}</div>
     <div class="plot">
-      <canvas role="slider" tabindex="0" aria-label="烘焙时间轴，方向键逐秒移动"></canvas>
+      <canvas role="slider" tabindex="0" aria-label="${tr('烘焙时间轴，方向键逐秒移动')}"></canvas>
       <div class="meter-bands">${records.map((_,i) => `<div>${compare ? '<b>' + 'AB'[i] + '</b>' : ''}</div>`).join('')}</div>
       <svg class="meter-marks" aria-hidden="true"></svg>
       <div class="meter-events"></div>
       <svg class="meter-cursor" aria-hidden="true"><path/><g/>${records.map(() => '<circle r="4"/>').join('')}</svg>
     </div>
     <div class="meter-controls">
-      <span class="meter-tip">${artisan ? '实线 BT　虚线 ET' : '豆色模拟'}<span>　·　拖动定位　双击节点放大</span></span>
-      <span class="meter-stable" ${fields.stable ? '' : 'hidden'}>稳定色值</span>
-      ${hasTemp && !artisan ? '<button type="button" data-track="temp" title="实线 BT，虚线 ET">BT / ET <span></span></button>' : ''}
-      <button type="button" data-track="variation" ${hasVariation ? '' : 'hidden'}>色值波动 <span></span></button>
-      <button type="button" class="meter-reset" hidden>复位缩放</button>
+      <span class="meter-tip">${artisan ? tr('实线 BT，虚线 ET') : tr('豆色模拟')}<span>　·　${tr('拖动定位，双击节点放大')}</span></span>
+      <span class="meter-stable" ${fields.stable ? '' : 'hidden'}>${tr('稳定色值')}</span>
+      ${hasTemp && !artisan ? `<button type="button" data-track="temp" title="${tr('实线 BT，虚线 ET')}">BT / ET <span></span></button>` : ''}
+      <button type="button" data-track="variation" ${hasVariation ? '' : 'hidden'}>${tr('色值波动')} <span></span></button>
+      <button type="button" class="meter-reset" hidden>${tr('复位缩放')}</button>
     </div>`
   const controls = host.querySelector('.controls')
   if (controls) meter.querySelector('.meter-controls').prepend(controls)
@@ -279,7 +282,7 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC 
       const axis = artisan ? maps.bt : maps.agtron
       return [{ key, label, t, i, position, x: x(position), y: value != null && axis ? axis(value) : top }]
     })).sort((a, b) => a.x - b.x)
-    const labelWidth = compare ? 94 : 80
+    const labelWidth = compare ? 104 : 92
     const detailed = right - left >= nodes.length * labelWidth
     const size = detailed ? labelWidth : 44
     const positions = placeLabels(nodes.map(n => n.x - left), right - left, size)
@@ -287,15 +290,16 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC 
     nodes.forEach((n, j) => {
       const lx = left + positions[j]
       const color = compare ? (n.i ? teal : copper) : n.key === 'fc' ? copper : muted
-      const name = (compare ? 'AB'[n.i] + (detailed ? ' ' : '') : '') + n.label
+      const name = (compare ? 'AB'[n.i] + ' ' : '') + n.label
       const title = name + ' ' + clock(n.t)
+      const text = compare && !detailed ? `<small>${'AB'[n.i]}</small>${n.label}` : name
       const anchor = clamp(n.x, lx - size * .36, lx + size * .36)
       svg += `<path d="M${anchor} ${top-8} L${n.x} ${top} V${bottom}" stroke="rgba(21,25,23,.22)" stroke-dasharray="3 5" fill="none"/>
         <circle cx="${n.x}" cy="${n.y}" r="4" fill="#fff" stroke="${compare ? color : copper}" stroke-width="1.6"/>
         <circle cx="${n.x}" cy="${n.y}" r="12" data-time="${n.position}" fill="transparent"/>`
       if (n.key === 'fc' && !n.i) svg += `<g transform="translate(${n.x},${n.y})" fill="none" stroke="${copper}">
         <circle class="meter-ring" opacity="0"/><circle class="meter-ring" opacity="0"/></g>`
-      html += `<button type="button" style="left:${lx}px;color:${color}" data-time="${n.position}" aria-label="${title}" title="${title}，双击放大">${name}${detailed ? '<span>' + clock(n.t) + '</span>' : ''}</button>`
+      html += `<button type="button" style="left:${lx}px;color:${color}" data-time="${n.position}" aria-label="${title}" title="${tr('{event}，双击放大', { event: title })}">${text}${detailed ? '<span>' + clock(n.t) + '</span>' : ''}</button>`
     })
     stopPulse()
     marks.innerHTML = svg
@@ -416,5 +420,8 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC 
     reduced.removeEventListener('change', stopPulse)
     stopPulse()
   }
-  return { update, refresh, resetZoom, pulse, destroy }
+  function snapshot() {
+    return { time, zoom:domain === full ? null : domain, temp:fields.temp, variation:fields.variation }
+  }
+  return { update, refresh, resetZoom, pulse, destroy, snapshot }
 }

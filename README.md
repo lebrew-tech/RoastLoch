@@ -1,49 +1,155 @@
-# RoastLab
+[简体中文](README.zh-CN.md) | [English](README.md)
 
-[Open RoastLab](https://lebrew-tech.github.io/RoastLab/) · [简体中文](README.zh-CN.md)
+<sub>LeBrew × Loched · Coffee Roast Journal & AI MCP</sub>
 
-RoastLab is a coffee roasting journal that runs in the browser. Follow a RoastSee NEXT batch as it happens, replay its color changes, then add cupping notes and brew recipes. The two included roasts are real examples you can explore without a device.
+<h1>RoastLoch</h1>
+
+**An editorial coffee roast journal in your browser: live RoastSee NEXT curves, bean-color replay, batch comparison, cross-device GitHub sync, and a zero-dependency MCP server for AI assistants.**
+
+[![Open RoastLoch](https://img.shields.io/badge/Open%20RoastLoch-lebrew--tech.github.io-c65d2e?style=for-the-badge&logo=googlechrome&logoColor=white)](https://lebrew-tech.github.io/RoastLoch/?lang=en)
+[![Open NEXT Web Console](https://img.shields.io/badge/Open%20NEXT%20Console-lebrew--tech.github.io-6b45dd?style=for-the-badge&logo=googlechrome&logoColor=white)](https://lebrew-tech.github.io/RoastSee-NEXT-Console/?lang=en)
+[![Open Roast Dataset](https://img.shields.io/badge/Open%20Roast%20Dataset-Loched12%2Froastlab--data-2b6f66?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Loched12/roastlab-data)
+
+<p>
+  <img alt="ZH / EN" src="https://img.shields.io/badge/UI-Bilingual%20ZH%20%2F%20EN-c65d2e?style=flat-square">
+  <img alt="RoastSee NEXT" src="https://img.shields.io/badge/RoastSee%20NEXT-BroadcastChannel%20Live-6b45dd?style=flat-square">
+  <img alt="GitHub Sync" src="https://img.shields.io/badge/GitHub%20Sync-Desktop%20%E2%86%94%20Android-2b6f66?style=flat-square">
+  <img alt="MCP Server" src="https://img.shields.io/badge/MCP-roastloch--mcp%20(7%20Tools)-181717?style=flat-square">
+  <img alt="license" src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
+</p>
+
+<img src="assets/roastloch-hero.jpg" width="100%" alt="RoastLoch · LeBrew × Loched Coffee Roast Journal" />
+
+RoastLoch runs completely in the browser with no backend required. Even without hardware connected, you can explore the **two bundled real RoastSee NEXT roasts** (Ethiopia Guji Natural and Colombia Finca La Florida Washed Papayo). Paired with the **RoastSee NEXT Web Console**, every roast turns into a structured log with Agtron, RoR, crack audio, Yellow / FC / SC / Drop markers, green & roasted weights, weight loss, DTR, cupping scores, and brew notes.
+
+Switch between **EN** and **中文** at any time in the header; the choice persists in your browser, while `?lang=en` or `?lang=zh` in the URL takes precedence. Bean names, flavor notes, and brew notes remain in their original language.
+
+## Interface
+
+| 中文记录本 (Chinese UI) | English Logbook |
+|---|---|
+| ![RoastLoch Chinese UI](screenshots/roastloch-zh.png) | ![RoastLoch English UI](screenshots/roastloch-en.png) |
+
+### Dual-Batch Comparison
+
+![RoastLoch Compare View](screenshots/compare-zh.png)
+
+## Ecosystem: RoastSee NEXT Console ⇄ RoastLoch
+
+The **RoastSee NEXT Web Console** handles live hardware communication, while **RoastLoch** preserves roast history, overlays curves, syncs across devices, and exposes data to AI clients:
+
+```mermaid
+flowchart LR
+  NEXT["RoastSee NEXT\nBLE / UART0"] --> Console["NEXT Web Console\nLive Curve / Markers / History"]
+  Console -->|"Open & Sync\nBroadcastChannel / postMessage"| RoastLoch["RoastLoch Logbook\nArchive / Compare / Color Replay"]
+  RoastLoch <-->|"Two-way Sync (Optional)\nroastlab-sync/"| GH["Your GitHub Data Repo\nDesktop ↔ Android Tablet"]
+  GH --> MCP["roastloch-mcp\nAI Roast Review & Notes"]
+  Archive["Bundled Static Archive\npublic/data/roasts/"] --> MCP
+```
+
+| Layer | Repository | What it handles | Quick Launch |
+|---|---|---|---|
+| **1. Hardware Telemetry** | [RoastSee-NEXT-Console](https://github.com/lebrew-tech/RoastSee-NEXT-Console) | Connects via Web Bluetooth / Web Serial, plots 4 live channels, pulls calibrated `NEXT-HISTORY-2` records, and offers top-bar **Open RoastLoch** / **Sync to RoastLoch** buttons | [Open NEXT Console](https://lebrew-tech.github.io/RoastSee-NEXT-Console/?lang=en) |
+| **2. Roast Logbook** | **RoastLoch** (this repo) | Saves live/finalized batches locally, computes weight loss & DTR, replays bean color at 1×/4×/12×, compares batches, and stores cupping & brew logs | [Open RoastLoch](https://lebrew-tech.github.io/RoastLoch/?lang=en) |
+| **3. Cross-Device & AI** | GitHub Sync + `roastloch-mcp` | Optionally syncs roasts to your private or open-source GitHub repo (e.g. [Loched12/roastlab-data](https://github.com/Loched12/roastlab-data)) and serves them to MCP-capable AI assistants | See [GitHub Sync](#optional-github-sync-computer--android-tablet-or-phone) & [MCP Guide](#connect-an-ai-client-via-mcp) |
 
 ## Follow a live roast
 
-1. In **连接与导入** (Connect & Import), choose **打开 NEXT 上位机** to open the [RoastSee NEXT web console](https://lebrew-tech.github.io/RoastSee-NEXT-Console/). Keep both pages open in the same browser profile.
-2. Use the console to connect to the device and start a roast. Click the live timer in RoastLab’s header to follow the active batch. Samples and milestones are saved automatically. Reading a history record in the console also sends the verified `NEXT-HISTORY-2` record to RoastLab.
-3. To catch up mid-roast, choose **立即拉取当前炉次** in RoastLab or **同步到 RoastLab** in the console.
+1. In RoastLoch’s **Connect & Import** tab, click **Open NEXT Console** — or click **Open RoastLoch** directly inside the console toolbar. Keep both pages open in the same browser profile.
+2. Connect to RoastSee NEXT in the console and start roasting. Click the live timer in RoastLoch’s header to follow the active batch; samples and milestones save automatically when the roast finishes. Verified `NEXT-HISTORY-2` device records read in the console also stream straight into RoastLoch.
+3. To catch up mid-roast, choose **Fetch current roast** in RoastLoch or **Sync to RoastLoch** in the console.
 
-On an **Android tablet**, open the HTTPS console in a version of Chrome or Edge that supports [Web Bluetooth](https://developer.chrome.com/docs/capabilities/bluetooth). Turn on Bluetooth and allow the console to connect to NEXT. Keep the console and RoastLab visible in split screen if possible. If a background tab pauses, tap **同步到 RoastLab** in the console once the roast ends.
+On an **Android tablet**, open the HTTPS console in a version of Chrome or Edge that supports [Web Bluetooth](https://developer.chrome.com/docs/capabilities/bluetooth), grant Bluetooth permission, and ideally run the console and RoastLoch in split screen. If a background tab pauses during capture, tap **Sync to RoastLoch** in the console once the batch drops.
 
-The two GitHub Pages sites share an origin and communicate through `BroadcastChannel`. For different local ports, enter the console URL, for example `http://127.0.0.1:8000/next_upper_computer.html`, **before** using the open button. This links the windows for `postMessage`. Allow the pop-up if prompted. The console must already be served at that address.
+Both GitHub Pages apps share the `https://lebrew-tech.github.io` origin and talk over `BroadcastChannel`. When testing across different local ports, enter your console URL (for example `http://127.0.0.1:8000/next_upper_computer.html`) **before** clicking **Open NEXT Console** so the two windows pair cleanly for validated `postMessage` delivery (allow pop-ups if prompted).
 
-By default, RoastLab stores batches and edits only in this browser’s IndexedDB. Choose **导出全部备份 JSON** before clearing site data, switching browsers or moving between origins. Browser edits leave the bundled archive intact.
+By default, batches and manual edits stay in this browser’s IndexedDB. Export **Back up all (JSON)** before clearing site data, switching browsers, or changing origins. Browser edits never alter the bundled static archive. Following the rebrand from RoastLab to RoastLoch, internal storage identifiers and sync paths remain backward-compatible: existing batches, settings, and existing GitHub data repositories continue working with zero migration.
 
 ## Optional GitHub sync (computer ↔ Android tablet or phone)
 
-1. [Create a GitHub repository](https://github.com/new) for your data, such as `yourname/roastlab-data`. Choose **Private** to keep logs private or **Public** to share your roast logs openly, and add a README to initialize the default branch.
-2. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Under **Only select repositories**, select just the data repository. Grant only [**Contents: Read and write**](https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents) under repository permissions.
-3. On each device, open the same RoastLab URL and go to **连接与导入 → 跨设备同步（GitHub 仓库）**. Enter the same repository, an existing branch (default `main`) and a token for that repository. Choose **测试连接** (Test connection), then **保存并同步** (Save and sync).
+1. [Create a GitHub repository](https://github.com/new) for your data, such as `yourname/roastlab-data`. Pick **Private** to keep your logs private or **Public** to share an open roast dataset (like the author’s [Loched12/roastlab-data](https://github.com/Loched12/roastlab-data)), and initialize with a README so the default branch has a commit.
+2. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Under **Only select repositories**, choose only your data repository and grant only [**Contents: Read and write**](https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents).
+3. On each device, open the same RoastLoch URL, go to **Connect & Import → Cross-device sync via GitHub**, enter the repository (e.g. `Loched12/roastlab-data`), branch (`main`), and token, then click **Test connection** and **Save & sync**.
 
-Enable **保存或收炉后自动同步** to sync when the page opens, the network reconnects, you save or delete a batch, a NEXT roast ends or a device history record arrives. Live samples stay local during capture. Before switching devices, tap **云同步** in the header and wait for success. If the other device already has RoastLab open, tap **云同步** there to fetch updates.
+Enable **Sync automatically when you save or finish a roast** to sync on page open, network reconnect, batch save/delete, NEXT drop, or device history import. Live frames stay local during capture to avoid API churn. Before switching devices, wait for **Cloud sync** in the header to report success, then tap **Cloud sync** on the other device if it is already open.
 
-Curves, notes, cupping scores and brews sync under `roastlab-sync/`. Untouched examples stay out of the data repository. **The latest edit wins for the entire batch**, with local edits winning ties. Deletions propagate too. A later edit with the same ID can restore a deleted batch. Avoid editing one batch on two devices at once.
+Synced files live under `roastlab-sync/` inside your data repository (untouched bundled examples stay excluded). **The latest edit wins per batch**, with local edits winning ties; deletions propagate cleanly. Tokens stay in `localStorage` on the local device only and are excluded from JSON backups. Use **Disconnect & clear token** to remove credentials while keeping your local roasts.
 
-The browser stores the token in `localStorage`, which scripts on the same origin can read. Use trusted devices and sites only. JSON backups exclude sync settings and deletion markers. **断开同步（清除 Token）** removes the local configuration and keeps your batches. To revoke the token, use GitHub.
+## Connect an AI client via MCP
+
+RoastLoch ships with a zero-dependency **MCP (Model Context Protocol) stdio server** (`mcp/server.mjs` / `roastloch-mcp`) so AI clients such as **Claude Desktop, Cursor, Codex, and Antigravity** can inspect your roast curves, compare batches, analyze first-crack density, and optionally append cupping or brew notes.
+
+### 1. Client configuration
+
+Requires **Node.js 22+** (no `npm install` needed to run `mcp/server.mjs`; optionally run `npm link` once in the repo root to expose the global `roastloch-mcp` command).
+
+**Mode A: Direct GitHub data repository (recommended — reads your synced cloud archive)**
+
+This example connects read-only to the public dataset `Loched12/roastlab-data`. For private repos or write access, point to your own repo and add `ROASTLOCH_GITHUB_TOKEN` (and `ROASTLOCH_ALLOW_WRITE: "1"` if allowing writes):
+
+```json
+{
+  "mcpServers": {
+    "roastloch": {
+      "command": "node",
+      "args": ["/absolute/path/to/RoastLoch/mcp/server.mjs"],
+      "env": {
+        "ROASTLOCH_GITHUB_REPO": "Loched12/roastlab-data",
+        "ROASTLOCH_GITHUB_BRANCH": "main"
+      }
+    }
+  }
+}
+```
+
+**Mode B: Local static archive (`public/data/roasts/` by default, read-only)**
+
+```json
+{
+  "mcpServers": {
+    "roastloch": {
+      "command": "roastloch-mcp"
+    }
+  }
+}
+```
+
+> Copy-ready setup instructions are also available inside the web app under **Connect & Import → AI / MCP Integration**, or run `npm run --silent mcp` in the repo root.
+
+### 2. Tools & Resources
+
+| Kind | Name | Purpose |
+| --- | --- | --- |
+| **Read Tool** | `list_roasts` | Search roast summaries sorted newest first (`query`, `limit`) |
+| **Read Tool** | `get_roast` | Read full batch metrics and milestones; opt-in samples via `includeSamples: true` (`maxSamples`: 2–400, default 80) |
+| **Read Tool** | `compare_roasts` | Compute B − A deltas across milestones, Agtron, DTR, weight loss, and cupping scores |
+| **Read Tool** | `analyze_roast` | Summarize roast phases, Agtron decline, RoR, and the densest 15 s first-crack window (inferences never alter stored data) |
+| **Write Tool** | `update_roast_notes` | Append or replace cupping score, flavor tags, 6-axis ratings, and notes (defaults to `notesMode: "append"`) |
+| **Write Tool** | `add_brew_log` | Append a brew log by days post-roast (`day`, `method`, `ratio`, `temp`, `tds`, `ey`, `notes`) |
+| **Write Tool** | `update_roast_profile` | Update bean metadata, weights, roast date, drop Agtron, or milestone seconds |
+| **Resource** | `roastloch://roasts` | Compact summary index of available batches |
+| **Resource** | `roastloch://roast/{id}` | Markdown roast card for a specific batch |
+
+- **Safety guards**: Local mode defaults to read-only `public/data/roasts` unless `ROASTLOCH_ALLOW_WRITE=1` or `--allow-write` is explicitly enabled. GitHub mode reads public repositories without a token and requires a repo-scoped **Contents: Read and write** token for private reads or any writes (prefer client `env` secrets over `--token` CLI flags). After AI writes to GitHub, click **Cloud sync** in the browser to refresh the UI.
+- **Backward compatibility**: Legacy `roastlab-mcp`, `roastlab://` URIs, and `ROASTLAB_*` environment variables continue working as fallbacks when `ROASTLOCH_*` counterparts are unset.
 
 ## Explore the archive
 
-- Replay Agtron color, rate of change and crack activity at 1×, 4× or 12×. Compare two batches from the start or align them at first crack.
-- Track bean origin, green and roasted weights, development time ratio, cupping scores, TDS and extraction yield.
-- Import NEXT Live, Curve or history files, overlay Artisan temperatures, or enter a batch manually. Export a Markdown card, a full JSON record or a backup of the collection.
+- Replay Agtron color, RoR, and crack audio at 1×, 4×, or 12×, paired with an OKLab-interpolated bean color strip; double-click milestone pills to zoom phases.
+- Compare any two batches from roast start or aligned at first crack (`FC`).
+- Track origin, estate, variety, process, green/roasted weights, weight loss, DTR, 6-axis cupping scores, TDS, and extraction yield.
+- Import NEXT Live, Curve, or history files, overlay Artisan temperatures, or enter records manually; export Markdown cards, single-roast JSON, or full JSON backups.
 
 ## Develop locally
 
-Use Node.js 22.12+ and npm. Run the following from the repository root.
+Requires Node.js 22.12+ and npm. On Windows, double-click `START_ROASTLOCH.cmd` to start the app, or run manually:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. To run the offline tests and preview the production build, use a second terminal.
+Run offline tests, production build, and preview from a second terminal:
 
 ```sh
 npm test
@@ -51,11 +157,9 @@ npm run build
 npm run preview
 ```
 
-The Pages workflow tests and builds on pushes to `main` or a manual run. Choose **GitHub Actions** as the Pages source. The workflow deploys `dist/` under `/RoastLab/`.
+Set GitHub Pages source to **GitHub Actions**. Pushes to `main` or manual workflow dispatches test, build, and deploy `dist/` under `/RoastLoch/`.
 
 ## Import with the CLI
-
-Replace the example filenames with your exports. Run only the commands that match the files you have.
 
 ```sh
 node tools/ingest_roast.mjs batch.roast-record.json
@@ -65,24 +169,27 @@ node tools/ingest_roast.mjs --refresh
 node tools/ingest_roast.mjs --help
 ```
 
-- A multi-batch file imports all batches by default. Select one with `--roast` when pairing it with a temperature file or packet log.
-- `--meta` accepts a JSON object such as `{"id":"batch-42","bean":{"name":"Guji"},"roast":{"greenWeight":250}}`. Explicit milestones take precedence. `--infer` can estimate missing milestones from distance, color and audio and records the reasoning in the notes.
-- An existing ID stops the import. Add `--replace` only to update that same batch.
-- `--refresh` rebuilds the JSON index, Markdown cards and both Markdown indexes from the static records. For an extra copy, set `ROASTLAB_MARKDOWN_DIR` or pass `--markdown-dir ./cards`. Use a dedicated directory. Refreshes replace generated cards and remove cards for deleted records.
+- Multi-batch files import every batch by default; pass `--roast` when pairing a single temperature log or packet file.
+- `--meta` accepts a JSON object (explicit milestones take precedence); `--infer` estimates missing milestones from distance, Agtron, and audio and documents the reasoning in notes.
+- Existing IDs abort cleanly unless `--replace` is passed.
+- `--refresh` regenerates `index.json`, Markdown cards, and indexes under `markdown/` (use `--markdown-dir ./cards` or `ROASTLOCH_MARKDOWN_DIR` for an extra mirror).
 
-**Check before publishing.** Files imported into `public/data/roasts/` are included in the website. Anyone with repository access can also read the generated cards in `markdown/`.
+> **Check before publishing.** Anything committed under `public/data/roasts/` and `markdown/` is public alongside GitHub Pages. Keep private logs in browser IndexedDB or a private GitHub sync repository.
 
 ## Project structure
 
 | Path | Contents |
 | --- | --- |
-| `src/` | Browser UI, charts, NEXT connection and IndexedDB storage |
-| `shared/` | Record schema, import, inference and synchronization logic |
-| `public/data/roasts/` | Static JSON records and index |
-| `markdown/` | Generated [batch index](markdown/index.md) and cards |
-| `tools/ingest_roast.mjs` | Command-line importer |
-| `tests/` | Offline Node.js tests |
+| `src/` | Browser UI, bilingual switcher, multi-track charts, NEXT live bridge, GitHub sync, and IndexedDB storage |
+| `shared/` | Record schema, parsers, inference, GitHub sync, i18n dictionary, and MCP core handler |
+| `mcp/` | Zero-dependency Node stdio MCP server (`roastloch-mcp`) |
+| `public/data/roasts/` | Static real roast JSON records and index |
+| `markdown/` | CLI-generated [batch index](markdown/index.md) and Markdown cards |
+| `assets/` | Editorial hero artwork (`roastloch-hero.jpg`) |
+| `screenshots/` | Verified ZH/EN logbook and compare screenshots |
+| `tools/ingest_roast.mjs` | Command-line roast importer and card generator |
+| `tests/` | Offline Node.js regression suite (93 passing checks) |
 
 ## License
 
-RoastLab is released under the [MIT License](LICENSE). See [NOTICE](NOTICE) for third-party software and font credits.
+RoastLoch is released under the [MIT License](LICENSE). See [NOTICE](NOTICE) for artwork, screenshot, dependency, and font attributions.

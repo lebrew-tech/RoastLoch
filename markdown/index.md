@@ -1,6 +1,6 @@
 ---
-title: "RoastLab 烘焙年鉴"
-tags: ["RoastLab"]
+title: "RoastLoch 烘焙年鉴"
+tags: ["RoastLoch"]
 recordCount: 2
 demoCount: 0
 updatedAt: "2026-12-16T01:53:32.285Z"
@@ -8,9 +8,9 @@ ids: ["roast-2026-12-15-01","roast-2026-12-14-01"]
 files: ["roast-2026-12-15-01.md","roast-2026-12-14-01.md"]
 ---
 
-# RoastLab · 烘焙年鉴
+# RoastLoch · 烘焙年鉴
 
-> RoastLab 根据炉次 JSON 生成本页和各炉次卡片。`index.md` 与 `ROAST_INDEX.md` 内容相同，文件列表见页首的 `files`。
+> RoastLoch 根据炉次 JSON 生成本页和各炉次卡片。`index.md` 与 `ROAST_INDEX.md` 内容相同，文件列表见页首的 `files`。
 
 | 烘焙日期 | 炉号 | 烘焙档案 | 烘豆机 | 生/熟重 (失重率) | 黄点 / 一爆 / 下豆 | 下豆 Agtron / DTR | 烘焙度 | 来源 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

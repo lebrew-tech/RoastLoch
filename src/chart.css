@@ -100,6 +100,7 @@
   outline-offset: 0;
 }
 .meter-events button:is(:hover, :focus-visible) { color: var(--text) !important; background: var(--bg) }
+.meter-events small { display: block; font: 500 10px/1.1 var(--mono) }
 .meter-events span {
   margin-inline-start: .5em;
   font: 500 11px/1 var(--mono);
@@ -145,7 +146,7 @@
 }
 #play:hover:enabled { background: var(--text) }
 #play svg { width: 13px; height: 13px; fill: currentColor; stroke: none }
-#play[aria-label="播放"] path + path, #play[aria-label="暂停"] path:first-child { display: none }
+#play:not([data-playing=true]) path + path, #play[data-playing=true] path:first-child { display: none }
 .speeds button { min-width: 28px; font: 500 12px/28px var(--mono); color: var(--muted) }
 .speeds button[aria-pressed=true] { text-decoration: underline; text-underline-offset: 4px }
 #jump { gap: 4px; font-size: 12px; min-height: 28px }

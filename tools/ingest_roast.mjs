@@ -10,7 +10,7 @@ const usage = `node tools/ingest_roast.mjs <数据文件> [--bean 豆名] [--met
 node tools/ingest_roast.mjs --refresh [--markdown-dir 目录]
 多炉文件默认全部入库。--meta 可含 id、batchNo、bean、roast、events、cupping、brews。
 --packets 从 NEXT packets CSV 提取官方里程碑；--infer 在缺失直接数据时按测距/色值/音频推断补全并写入备注。
-卡片默认写入 markdown/。可用 --markdown-dir 或 ROASTLAB_MARKDOWN_DIR 指定额外的镜像目录。
+卡片默认写入 markdown/。可用 --markdown-dir 或 ROASTLOCH_MARKDOWN_DIR 指定额外的镜像目录。
 同 ID 默认拒绝写入。仅在确认更新同一炉次时使用 --replace。
 --refresh 以 public/data/roasts 下的炉次 JSON 重建索引和 Markdown 卡片。`
 const read = path => readFileSync(path, 'utf8').replace(/^\uFEFF/, '')
@@ -76,7 +76,7 @@ function formatWeightCell(roast, loss) {
 function indexMarkdown(records) {
   const updatedAt = records.map(r => r.updatedAt).filter(Boolean).sort().at(-1) || ''
   const meta = frontmatter({
-    title: 'RoastLab 烘焙年鉴', tags: ['RoastLab'], recordCount: records.length,
+    title: 'RoastLoch 烘焙年鉴', tags: ['RoastLoch'], recordCount: records.length,
     demoCount: records.filter(r => r.demo).length, updatedAt,
     ids: records.map(r => r.id), files: records.map(r => r.id + '.md')
   })
@@ -88,9 +88,9 @@ function indexMarkdown(records) {
   })
   return [
     meta,
-    '# RoastLab · 烘焙年鉴',
+    '# RoastLoch · 烘焙年鉴',
     '',
-    '> RoastLab 根据炉次 JSON 生成本页和各炉次卡片。`index.md` 与 `ROAST_INDEX.md` 内容相同，文件列表见页首的 `files`。',
+    '> RoastLoch 根据炉次 JSON 生成本页和各炉次卡片。`index.md` 与 `ROAST_INDEX.md` 内容相同，文件列表见页首的 `files`。',
     '',
     '| 烘焙日期 | 炉号 | 烘焙档案 | 烘豆机 | 生/熟重 (失重率) | 黄点 / 一爆 / 下豆 | 下豆 Agtron / DTR | 烘焙度 | 来源 |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
@@ -100,10 +100,11 @@ function indexMarkdown(records) {
 }
 
 function generatedMarkdown(path, file) {
-  const header = ['ROAST_INDEX.md', 'index.md'].includes(file)
-    ? 'title: "RoastLab 烘焙年鉴"'
-    : `schemaVersion: "roast-record.v1"\nid: "${file.slice(0, -3)}"`
-  return read(path).replaceAll('\r\n', '\n').startsWith(`---\n${header}\n`)
+  const content = read(path).replaceAll('\r\n', '\n')
+  if (['ROAST_INDEX.md', 'index.md'].includes(file)) {
+    return /^---\ntitle: "Roast(?:Loch|Lab) 烘焙年鉴"\n/.test(content)
+  }
+  return content.startsWith(`---\nschemaVersion: "roast-record.v1"\nid: "${file.slice(0, -3)}"\n`)
 }
 
 function syncMarkdownDir(dir, sorted, mirror = false) {
@@ -148,10 +149,10 @@ function main() {
 
   const source = realpathSync(fileURLToPath(new URL('../', import.meta.url)))
   const root = opts.root ? realpathSync(resolve(opts.root)) : source
-  if (root !== source && !root.startsWith(source + sep)) throw Error('输出目录必须在 RoastLab 源码目录内')
+  if (root !== source && !root.startsWith(source + sep)) throw Error('输出目录必须在 RoastLoch 源码目录内')
   const data = join(root, 'public', 'data', 'roasts')
   const markdown = join(root, 'markdown')
-  const mirror = opts['markdown-dir'] ?? process.env.ROASTLAB_MARKDOWN_DIR
+  const mirror = opts['markdown-dir'] ?? process.env.ROASTLOCH_MARKDOWN_DIR ?? process.env.ROASTLAB_MARKDOWN_DIR
   const incoming = opts.refresh ? [] : prepare(positionals[0], opts)
   for (const dir of [join(root, 'public'), join(root, 'public', 'data'), data, markdown]) {
     const stat = lstatSync(dir, { throwIfNoEntry: false })
@@ -181,7 +182,9 @@ function main() {
     || b.batchNo.localeCompare(a.batchNo, 'zh', { numeric: true }))
   for (const r of incoming) write(join(data, r.id + '.json'), JSON.stringify(r) + '\n', !!opts.replace)
   syncMarkdownDir(markdown, sorted)
-  write(join(data, 'index.json'), JSON.stringify(sorted.map(r => r.id), null, 2) + '\n')
+  const indexPath = join(data, 'index.json')
+  const index = JSON.stringify(sorted.map(r => r.id), null, 2) + '\n'
+  if (!lstatSync(indexPath, { throwIfNoEntry: false })?.isFile() || read(indexPath) !== index) write(indexPath, index)
   console.log(`入库 ${incoming.length} 炉，共 ${sorted.length} 炉\n${data}\n${markdown}`)
   if (mirror && resolve(mirror) !== markdown) {
     syncMarkdownDir(resolve(mirror), sorted, true)
@@ -192,6 +195,6 @@ function main() {
 try {
   main()
 } catch (err) {
-  console.error('RoastLab · ' + err.message)
+  console.error('RoastLoch · ' + err.message)
   process.exitCode = 1
 }

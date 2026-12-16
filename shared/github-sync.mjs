@@ -25,7 +25,7 @@ export function decodeBase64Utf8(b64) {
 
 const trim = value => typeof value === 'string' ? value.trim() : ''
 
-export function validateSyncConfig({ repo, branch = 'main', token } = {}) {
+function validateConfig({ repo, branch = 'main', token = '' } = {}, readOnly = false) {
   repo = trim(repo)
   branch = trim(branch)
   if (!/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(repo) ||
@@ -35,11 +35,15 @@ export function validateSyncConfig({ repo, branch = 'main', token } = {}) {
   if (!/^[a-z0-9._/-]+$/i.test(branch) || branch.includes('..') || branch.startsWith('/') || branch.endsWith('/')) {
     throw Error('分支名无效，请检查空格、斜杠和连续的点')
   }
-  if (!trim(token) || /\s/.test(trim(token)) || /[\x00-\x1f\x7f-\x9f]/.test(token)) {
+  if ((!readOnly && !trim(token)) || /\s/.test(trim(token)) || /[\x00-\x1f\x7f-\x9f]/.test(token)) {
     throw Error('请填写 GitHub Token，不能含空格、换行或控制字符')
   }
   const [owner, name] = repo.split('/')
   return { owner, name, repo, branch, token:trim(token) }
+}
+
+export function validateSyncConfig(config) {
+  return validateConfig(config)
 }
 
 // SHA-256（FIPS 180-4）。局域网 HTTP 页面可能没有 crypto.subtle，摘要仍须与 HTTPS 一致。
@@ -136,7 +140,7 @@ const errors = {
   422: '写入失败，请检查仓库是否已初始化、分支是否存在且可写'
 }
 
-function github({ repo, token, branch }, fetchImpl) {
+function github({ repo, token, branch }, fetchImpl, readOnly = false) {
   return async (path, { method = 'GET', body, allow = [], raw = false } = {}) => {
     const url = 'https://api.github.com/repos/' + repo + (path ? '/contents/' + path : '') +
       (path && method === 'GET' ? '?ref=' + encodeURIComponent(branch) : '')
@@ -146,7 +150,7 @@ function github({ repo, token, branch }, fetchImpl) {
       response = await fetchImpl(url, {
         method, cache:'no-store', redirect:'error',
         headers: {
-          Authorization:'Bearer ' + token, 'X-GitHub-Api-Version':'2022-11-28',
+          ...(token && { Authorization:'Bearer ' + token }), 'X-GitHub-Api-Version':'2022-11-28',
           Accept:raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
           ...(body && { 'Content-Type':'application/json' })
         },
@@ -154,6 +158,9 @@ function github({ repo, token, branch }, fetchImpl) {
       })
     } catch { throw Error('无法连接 GitHub，请检查网络后重试') }
     if (allow.includes(response.status)) return response.status
+    if (readOnly && [401,403].includes(response.status)) {
+      throw Error('GitHub HTTP ' + response.status + '. Set ROASTLOCH_GITHUB_TOKEN with Contents read access or retry after rate limiting.')
+    }
     if (!response.ok) throw Error(errors[response.status] ?? 'GitHub 请求失败，请稍后重试')
     if (method === 'DELETE') return
     try { return await response.json() }
@@ -183,13 +190,8 @@ function checkRecord(data, id) {
   return r
 }
 
-export async function syncWithGitHub({ config, localRecords, localDeleted = {}, fetchImpl = fetch }) {
-  const valid = validateSyncConfig(config)
-  await testGitHubConnection({ config:valid, fetchImpl })
-  const request = github(valid, fetchImpl)
-  const local = byId(localRecords)
-
-  async function read(path) {
+function reader(request) {
+  return async function read(path) {
     const file = await request(path, { allow:[404] })
     if (file === 404) return null
     if (!trim(file?.sha)) throw Error('GitHub 文件缺少版本信息')
@@ -198,10 +200,40 @@ export async function syncWithGitHub({ config, localRecords, localDeleted = {}, 
     try { return { sha:file.sha, data:JSON.parse(decodeBase64Utf8(file.content)) } }
     catch { throw Error('远端文件不是有效的 UTF-8 JSON') }
   }
+}
+
+// Query the manifest directly. Public reads never need the write-access preflight.
+export async function openGitHubArchive({ config, fetchImpl = fetch }) {
+  const read = reader(github(validateConfig(config, true), fetchImpl, true))
+  const file = await read(SYNC_MANIFEST_PATH)
+  const remoteManifest = file && checkManifest(file.data)
+  const { toPull: ids } = planSync({ localRecords:[], remoteManifest })
+  return {
+    ids,
+    async read(id) {
+      if (!ids.includes(id)) throw Error('Roast not found')
+      const source = await read(filePath(id))
+      if (!source) throw Error('Missing roast file. Retry after syncing the archive.')
+      const meta = remoteManifest.roasts[id]
+      const record = checkRecord(source.data, id)
+      if (source.sha !== meta.sha || hashRecord(record) !== meta.hash || timestamp(record.updatedAt) !== timestamp(meta.updatedAt)) {
+        throw Error('The roast and manifest disagree. Retry after syncing the archive.')
+      }
+      return source.data
+    }
+  }
+}
+
+export async function syncWithGitHub({ config, localRecords, localDeleted = {}, fetchImpl = fetch, expectedRecord }) {
+  const valid = validateSyncConfig(config)
+  await testGitHubConnection({ config:valid, fetchImpl })
+  const request = github(valid, fetchImpl)
+  const read = reader(request)
+  const local = byId(localRecords)
 
   async function write(path, sha, value, retry) {
     const method = value ? 'PUT' : 'DELETE'
-    const body = { message:'RoastLab ' + method + ' ' + path, ...(sha && { sha }) }
+    const body = { message:'RoastLoch ' + method + ' ' + path, ...(sha && { sha }) }
     if (value) body.content = encodeBase64Utf8(JSON.stringify(value))
     const allow = value ? [] : [404]
     if (retry) {
@@ -219,10 +251,22 @@ export async function syncWithGitHub({ config, localRecords, localDeleted = {}, 
   let file = await read(SYNC_MANIFEST_PATH)
   let remote = file ? checkManifest(file.data) : { roasts:{}, deleted:{} }
   const pushed = new Set(), deletedRemote = new Set()
+  function manifestError(error) {
+    return expectedRecord && pushed.size
+      ? Error('Roast file saved, but the sync manifest is unconfirmed. Check GitHub before repeating the edit.')
+      : error
+  }
   for (let attempt = 0; ; attempt++) {
     const { toPush, toPull, toDeleteLocal, toDeleteRemote, mergedDeleted } =
       planSync({ localRecords:local, localDeleted, remoteManifest:remote })
     const roasts = new Map(Object.entries(remote.roasts))
+    // A targeted edit must not overwrite a newer revision or modify unrelated files.
+    if (expectedRecord) {
+      const { id } = expectedRecord
+      const expected = pushed.has(id) ? local.get(id) : expectedRecord
+      if (roasts.get(id)?.hash !== hashRecord(expected) || toDeleteRemote.length || toPull.includes(id)) throw manifestError(Error(errors[409]))
+      toPull.length = 0
+    }
     const pulled = []
     for (const id of toPull) {
       const source = await read(filePath(id))
@@ -237,7 +281,7 @@ export async function syncWithGitHub({ config, localRecords, localDeleted = {}, 
     for (const id of [...toPush, ...toDeleteRemote]) {
       const path = filePath(id)
       const r = Object.hasOwn(mergedDeleted,id) ? null : normalizeRecord(local.get(id))
-      let sha = await write(path, roasts.get(id)?.sha, r, true)
+      let sha = await write(path, roasts.get(id)?.sha, r, !expectedRecord)
       if (!sha) {
         const latest = await read(path)
         if (latest) {
@@ -265,14 +309,25 @@ export async function syncWithGitHub({ config, localRecords, localDeleted = {}, 
       Object.keys(mergedDeleted).length !== Object.keys(remote.deleted).length ||
       Object.entries(mergedDeleted).some(([id,date]) => remote.deleted[id] !== date)
     const manifest = changed ? { schemaVersion, updatedAt:new Date().toISOString(), roasts:Object.fromEntries(roasts), deleted:mergedDeleted } : remote
-    if (!changed || await write(SYNC_MANIFEST_PATH, file?.sha, manifest, !attempt)) {
+    let saved = !changed
+    if (changed) {
+      try { saved = await write(SYNC_MANIFEST_PATH, file?.sha, manifest, !attempt) }
+      catch (error) {
+        // The record PUT already succeeded. Re-read the manifest and retry once without replaying the edit.
+        if (!expectedRecord || attempt || !pushed.size) throw manifestError(error)
+      }
+    }
+    if (saved) {
       return { pulled, pushed:[...pushed], deletedLocal:toDeleteLocal, deletedRemote:[...deletedRemote], mergedDeleted, manifest, changed }
     }
 
     // 清单冲突时保留另一端新增的炉次和墓碑，只沿用本轮已完成且未被对方改动的文件。
-    file = await read(SYNC_MANIFEST_PATH)
-    if (!file) throw Error(errors[409])
-    const latest = checkManifest(file.data)
+    let latest
+    try {
+      file = await read(SYNC_MANIFEST_PATH)
+      if (!file) throw Error(errors[409])
+      latest = checkManifest(file.data)
+    } catch (error) { throw manifestError(error) }
     const merged = new Map(Object.entries(latest.roasts))
     for (const id of [...toPush, ...toDeleteRemote]) {
       if (merged.get(id)?.sha !== remote.roasts[id]?.sha) continue

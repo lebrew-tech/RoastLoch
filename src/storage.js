@@ -1,3 +1,4 @@
+import { tr } from './lang.js'
 import { normalizeRecord } from '../shared/record.mjs'
 
 let connection
@@ -34,7 +35,7 @@ export const deleteLocal = id => saveLocal([], [id])
 export async function loadArchive() {
   const read = async name => {
     const response = await fetch(import.meta.env.BASE_URL + 'data/roasts/' + name + '.json', { cache: 'no-cache' })
-    if (!response.ok) throw Error('无法读取档案 ' + name)
+    if (!response.ok) throw Error(tr('无法读取档案 {name}', {name}))
     return response.json()
   }
   const ids = await read('index')

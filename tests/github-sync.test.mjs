@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { normalizeRecord } from '../shared/record.mjs'
 import { connectGitHubSync } from '../src/github-sync.js'
+import { preference } from '../src/storage.js'
 import { SYNC_MANIFEST_PATH, encodeBase64Utf8, decodeBase64Utf8, validateSyncConfig,
   hashRecord, planSync, testGitHubConnection, syncWithGitHub } from '../shared/github-sync.mjs'
 
@@ -181,7 +182,10 @@ test('首次 404 初始化清单，后续无变化时不写，增量双向同步
     assert.ok(!url.includes(config.token))
     if (!path) continue
     if (method === 'GET') assert.equal(searchParams.get('ref'), config.branch)
-    else assert.equal(body.branch, config.branch)
+    else {
+      assert.equal(body.branch, config.branch)
+      assert.equal(body.message, 'RoastLoch ' + method + ' ' + path)
+    }
   }
 })
 
@@ -321,6 +325,20 @@ function controller(t) {
   })
   return { sync, repo, local, storage, events, timers }
 }
+
+test('RoastLoch 沿用旧语言偏好、GitHub 配置和删除标记', t => {
+  const { storage, sync, events } = controller(t)
+  storage.set('roastlab.lang', 'en')
+  assert.equal(preference('lang'), 'en')
+  preference('lang', 'zh')
+  assert.equal(storage.get('roastlab.lang'), 'zh')
+  storage.set('roastlab.gh.config', JSON.stringify(config))
+  storage.set('roastlab.gh.deleted', JSON.stringify({ a: late }))
+  events.storage({ key: 'roastlab.gh.config' })
+  assert.equal(sync.status.repo, config.repo)
+  sync.clearDelete('a')
+  assert.deepEqual(JSON.parse(storage.get('roastlab.gh.deleted')), {})
+})
 
 test('未配置时不请求，自动同步防抖 2.5 秒，关闭自动后保存和网络恢复不触发', async t => {
   const { sync, repo, timers, events } = controller(t)

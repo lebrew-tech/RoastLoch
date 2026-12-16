@@ -1,3 +1,4 @@
+import { tr, errorText } from './lang.js'
 import { syncWithGitHub, testGitHubConnection, validateSyncConfig } from '../shared/github-sync.mjs'
 
 const configKey = 'roastlab.gh.config'
@@ -17,7 +18,12 @@ function readDeleted() {
 }
 
 export function connectGitHubSync({ getLocal, applySync, onStatus, notify }) {
-  const status = {}
+  const status = {
+    get lastResult() {
+      if (!this.counts) return ''
+      return this.counts.changed ? tr('上传 {up} · 拉取 {down} · 删除 {removed}', this.counts) : tr('已是最新')
+    }
+  }
   let config, timer, running, abort, queued = false, manual = false
 
   function configure(value) {
@@ -27,7 +33,7 @@ export function connectGitHubSync({ getLocal, applySync, onStatus, notify }) {
     config = value
     Object.assign(status, {
       configured:!!config, syncing:false, repo:config?.repo ?? '', branch:config?.branch ?? 'main',
-      auto:!!config?.auto, lastSync:config?.lastSync ?? null, lastResult:'', error:''
+      auto:!!config?.auto, lastSync:config?.lastSync ?? null, counts:null, error:''
     })
     onStatus(status)
   }
@@ -46,7 +52,7 @@ export function connectGitHubSync({ getLocal, applySync, onStatus, notify }) {
     } catch {
       status.error = '无法保存删除标记，请检查浏览器存储权限'
       onStatus(status)
-      notify(status.error)
+      notify(errorText(status.error))
     }
   }
 
@@ -79,15 +85,16 @@ export function connectGitHubSync({ getLocal, applySync, onStatus, notify }) {
         }
         localStorage.setItem(deletedKey, JSON.stringify(Object.fromEntries(merged)))
         status.lastSync = new Date().toISOString()
-        status.lastResult = result.changed
-          ? '上传 ' + pushed.length + ' · 拉取 ' + pulled.length + ' · 删除 ' + new Set([...deletedLocal,...deletedRemote]).size
-          : '已是最新'
+        status.counts = {
+          changed:result.changed, up:pushed.length, down:pulled.length,
+          removed:new Set([...deletedLocal,...deletedRemote]).size
+        }
         localStorage.setItem(configKey, JSON.stringify({ ...active, lastSync:status.lastSync }))
-        if (!silent) notify('云同步完成 · ' + status.lastResult)
+        if (!silent) notify(tr('云同步完成') + ' · ' + status.lastResult)
       } catch (error) {
         if (signal.aborted) continue
         status.error = error instanceof SyntaxError ? '本机同步配置损坏' : (error.message || '请稍后重试').replaceAll(active.token,'***')
-        if (!silent) notify('同步失败 · ' + status.error)
+        if (!silent) notify(tr('同步失败') + ' · ' + errorText(status.error))
       } finally {
         if (!signal.aborted) {
           status.syncing = false
@@ -149,7 +156,7 @@ export function connectGitHubSync({ getLocal, applySync, onStatus, notify }) {
       localStorage.removeItem(configKey)
       configure()
       localStorage.removeItem(deletedKey)
-      notify('已断开同步并清除 Token，本机档案已保留')
+      notify(tr('已断开同步并清除 Token，本机档案已保留'))
     }
   }
 }

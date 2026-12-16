@@ -55,7 +55,10 @@ nav {display:flex; height:100%; gap:clamp(20px,2.6vw,40px)}
 nav button {font-size:14px; color:var(--muted); position:relative; font-weight:500}
 nav button[aria-current], nav button:hover {color:var(--text)}
 nav button[aria-current]::after {content:""; position:absolute; bottom:-1px; left:0; right:0; height:2px; background:var(--copper)}
-.header-actions {justify-self:end; display:flex; align-items:center; gap:18px}
+.header-actions {justify-self:end; display:flex; align-items:center; gap:clamp(10px,1.15vw,18px)}
+.lang-toggle {min-width:40px; min-height:28px; font:500 12px/1.3 var(--mono),sans-serif; border:1px solid var(--rule); border-radius:5px; color:var(--teal)}
+.lang-toggle:hover {border-color:var(--teal); background:var(--bg)}
+.drawer-header .lang-toggle {margin-left:auto; margin-right:10px}
 #next-link, #cloud-sync {display:inline-flex; align-items:center; gap:7px; font-size:12px; color:var(--muted); min-height:32px}
 #next-link::before, #cloud-sync::before {content:""; width:7px; height:7px; border-radius:50%; background:var(--quiet)}
 #next-link[data-state="online"], #cloud-sync[data-state="ready"] {color:var(--teal)}
@@ -136,6 +139,9 @@ h2 small {font:italic 500 14px/1.3 var(--news); color:var(--muted); margin-left:
 .flavors>span:not(.missing) {font-size:12px; color:var(--teal); background:#edf4f2; border-radius:4px; padding:2px 7px}
 .ratings {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 6%; margin-bottom:10px}
 .ratings>div {display:grid; grid-template-columns:3em 1fr 2.3em; align-items:center; gap:5px; font-size:12px}
+:lang(en) .ratings>div {grid-template-columns:5.4em 1fr 2.3em}
+:lang(en) .fingerprint {margin-right:64px}
+:lang(en) .archive-name {padding-right:60px}
 .ratings>div>span {height:3px; background:var(--rule); border-radius:2px}
 .ratings i {display:block; height:100%; background:var(--copper); border-radius:2px}
 .ratings b {font:500 12px var(--mono); text-align:right}
@@ -194,6 +200,9 @@ h3:first-child {margin-top:0}
 #gh-panel ol {padding-left:1.6em; line-height:1.8; color:var(--muted)}
 .data-grid details {margin-top:10px; font-size:13px}
 .data-grid summary {cursor:pointer; color:var(--teal); padding:4px 0}
+.mcp-guide {padding-top:8px; border-top:1px solid var(--rule)}
+.mcp-guide summary {font-weight:600}
+#mcp-config {max-height:none}
 .danger {margin-left:auto; color:var(--hover)}
 #dropzone {display:grid; place-items:center; gap:4px; position:relative; border:1px dashed var(--edge); border-radius:6px; padding:14px}
 #dropzone svg {width:22px; height:22px; color:var(--copper)}
@@ -214,8 +223,9 @@ dialog::backdrop {background:rgba(21,25,23,.24)}
     position:fixed; inset:0 0 0 var(--editor-width); background:var(--bg);
     display:flex; flex-direction:column; padding:20px;
   }
+  body:has(dialog[open]) #record-panel {display:contents}
   body:has(dialog[open]) #preview {max-height:none; margin-bottom:0}
-  body:has(dialog[open]) .data-grid :is(.actions,.cli,#record,#record-info,h3:first-child) {display:none}
+  body:has(dialog[open]) .data-grid :is(.actions,.cli,.mcp-guide,#record,#record-info,h3:first-child) {display:none}
 }
 .drawer-header {display:flex; align-items:center; justify-content:space-between; background:var(--panel); border-bottom:1px solid var(--rule); padding:12px 0; margin-bottom:14px; position:sticky; top:0; z-index:1}
 .drawer-header h2 {font-size:21px}
@@ -292,9 +302,16 @@ select {cursor:pointer; text-overflow:ellipsis}
   .align {width:100%}
   .data-grid {grid-template-columns:minmax(0,1fr)}
 }
+@media(min-width:741px) and (max-width:1100px) {
+  header {grid-template-columns:auto 1fr auto; gap:16px}
+  nav {justify-content:center}
+  nav button {font-size:13px}
+  .logo small {display:none}
+}
 @media(max-width:740px) {
   header {height:78px; grid-template-columns:auto 1fr; grid-template-rows:42px 35px}
-  .header-actions {gap:12px}
+  .header-actions {gap:9px}
+  .lang-toggle {min-width:36px}
   .logo {font-size:22px}
   nav {grid-area:2/1/3/-1; justify-content:space-between}
   nav button {font-size:13px}
@@ -311,6 +328,10 @@ select {cursor:pointer; text-overflow:ellipsis}
   .header-actions:has(#cloud-sync:not([hidden])) {gap:7px}
   .header-actions:has(#cloud-sync:not([hidden])) svg {display:none}
   #gh-panel .fields {grid-template-columns:minmax(0,1fr)}
+  .header-actions:has(#cloud-sync:not([hidden])) :is(#next-link,#cloud-sync) {font-size:11px; gap:4px}
+  :lang(en) .inner h2 {font-size:19px}
+  :lang(en) .sheet-head .actions {justify-content:end}
+  :lang(en) .sheet-head .outline {padding-inline:6px; font-size:12px}
 }
 @media(max-width:375px) {
   .logo {font-size:19px}
@@ -318,6 +339,7 @@ select {cursor:pointer; text-overflow:ellipsis}
   #next-link, #cloud-sync {font-size:11px; gap:4px}
   [data-action="backup"] {font-size:12px; padding-inline:6px}
   .sheet-head .outline {padding-inline:6px}
+  :lang(en) .ratings {grid-template-columns:minmax(0,1fr)}
 }
 @media(prefers-reduced-motion:reduce) {
   *, *::before, *::after {animation:none!important; transition:none!important; scroll-behavior:auto!important}

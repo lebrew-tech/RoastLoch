@@ -1,3 +1,5 @@
+import { t, ratingLabel, roastLevel } from './i18n.mjs'
+
 export const ratingKeys = ['香气', '酸质', '甜感', '醇厚度', '余韵', '平衡感']
 const text = value => ['string', 'number'].includes(typeof value) ? String(value).trim() : ''
 
@@ -152,43 +154,43 @@ export function time(s) {
   return String(Math.floor(ms / 60000)).padStart(2, '0') + ':' + (seconds < 10 ? '0' : '') + seconds
 }
 
-export function toMarkdown(record) {
+export function toMarkdown(record, lang = 'zh') {
   const { samples, ...fields } = record
   const { batchNo, demo, bean, roast, events, cupping, brews } = fields
   const m = metrics(record)
   const meta = frontmatter({
-    ...fields, sampleCount: samples.length, metrics: m, tags: demo ? ['RoastLab', 'demo'] : ['RoastLab']
+    ...fields, sampleCount: samples.length, metrics: m, tags: demo ? ['RoastLoch', 'demo'] : ['RoastLoch']
   })
   const recipes = brews.map(b => '| ' + [b.day, b.method, b.ratio, b.temp, b.tds, b.ey, b.notes].map(mdText).join(' | ') + ' |')
   return `${meta}
-# ${mdText(bean.name)} · ${mdText(batchNo)}${demo ? ' · 演示样本 DEMO' : ''}
+# RoastLoch · ${mdText(bean.name)} · ${mdText(batchNo)}${demo ? ' · ' + t(lang, '演示样本 DEMO') : ''}
 
-${mdText(bean.english)} · ${mdText(roast.date)} · ${mdText(roast.level)}
+${mdText(bean.english)} · ${mdText(roast.date)} · ${mdText(roastLevel(lang, roast.level))}
 
-## 烘焙规格
+## ${t(lang, '烘焙规格')}
 
-| 项目 | 记录 |
+| ${t(lang, '项目')} | ${t(lang, '记录')} |
 | --- | --- |
-| 产地 / 庄园 | ${mdText(bean.origin)} / ${mdText(bean.estate)} |
-| 品种 / 处理法 | ${mdText(bean.variety)} / ${mdText(bean.process)} |
-| 海拔 (m) | ${mdText(bean.altitude)} |
-| 烘豆机 / 入豆温 | ${mdText(roast.machine)} / ${unit(roast.chargeTemp, ' °C')} |
-| 生重 / 熟重 / 失重率 | ${unit(roast.greenWeight, ' g')} / ${unit(roast.roastedWeight, ' g')} / ${percent(m.loss)} |
-| 黄点 / 一爆 / 二爆 / 下豆 | ${[events.yellow, events.fc, events.sc, events.drop].map(time).join(' / ')} |
-| 下豆 Agtron / 发展率 DTR | ${mdText(m.dropAgtron)} / ${percent(m.dtr)} |
-| 数据来源 / 采样数 | ${mdText(fields.source)} / ${samples.length} |
+| ${t(lang, '产地 / 庄园')} | ${mdText(bean.origin)} / ${mdText(bean.estate)} |
+| ${t(lang, '品种 / 处理法')} | ${mdText(bean.variety)} / ${mdText(bean.process)} |
+| ${t(lang, '海拔 (m)')} | ${mdText(bean.altitude)} |
+| ${t(lang, '烘豆机 / 入豆温')} | ${mdText(roast.machine)} / ${unit(roast.chargeTemp, ' °C')} |
+| ${t(lang, '生重 / 熟重 / 失重率')} | ${unit(roast.greenWeight, ' g')} / ${unit(roast.roastedWeight, ' g')} / ${percent(m.loss)} |
+| ${t(lang, '黄点 / 一爆 / 二爆 / 下豆')} | ${[events.yellow, events.fc, events.sc, events.drop].map(time).join(' / ')} |
+| ${t(lang, '下豆 Agtron / 发展率 DTR')} | ${mdText(m.dropAgtron)} / ${percent(m.dtr)} |
+| ${t(lang, '数据来源 / 采样数')} | ${mdText(fields.source === '手动录入' ? t(lang, '手动录入') : fields.source)} / ${samples.length} |
 
-## 风味手记
+## ${t(lang, '风味手记')}
 
 ${mdText(cupping.score)} / 100　${mdText(cupping.flavors.join(' · '))}
 
-${ratingKeys.map(k => k + ' ' + mdText(cupping.ratings[k])).join(' · ')}
+${ratingKeys.map(k => ratingLabel(lang, k) + ' ' + mdText(cupping.ratings[k])).join(' · ')}
 
 ${mdText(cupping.notes)}
 
-## 养豆与冲煮
+## ${t(lang, '养豆与冲煮')}
 
-${recipes.length ? ['| 第几天 | 方式 | 粉水比 | 水温 (°C) | TDS (%) | EY (%) | 评价 |',
-    '| ---: | --- | --- | ---: | ---: | ---: | --- |', ...recipes].join('\n') : '暂无冲煮记录'}
+${recipes.length ? [`| ${t(lang, '第几天')} | ${t(lang, '方式')} | ${t(lang, '粉水比')} | ${t(lang, '水温 (°C)')} | TDS (%) | EY (%) | ${t(lang, '评价')} |`,
+    '| ---: | --- | --- | ---: | ---: | ---: | --- |', ...recipes].join('\n') : t(lang, '暂无冲煮记录')}
 `
 }

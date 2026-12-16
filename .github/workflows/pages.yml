@@ -1,4 +1,4 @@
-name: Deploy RoastLab to GitHub Pages
+name: Deploy RoastLoch to GitHub Pages
 
 on:
   push:

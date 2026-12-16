@@ -1,9 +1,12 @@
-RoastLab
+RoastLoch (LeBrew × Loched)
 Copyright (c) 2026 LeBrew
 
 This product includes software developed at LeBrew (https://lebrewtech.com).
 
-RoastLab uses these third-party libraries and fonts under their own licenses.
+The cover image is assets/roastloch-hero.jpg. The screenshots/ directory is
+for images of the RoastLoch interface used in the documentation.
+
+RoastLoch uses these third-party libraries and fonts under their own licenses.
 
   GSAP (GreenSock) — Standard "no charge" license
   https://gsap.com/standard-license
@@ -15,5 +18,5 @@ RoastLab uses these third-party libraries and fonts under their own licenses.
   Project Authors) and IBM Plex Mono (IBM Corp.) — SIL Open Font License 1.1
   https://fontsource.org/ and https://openfontlicense.org/
 
-RoastLab can import temperature data exported by Artisan
+RoastLoch can import temperature data exported by Artisan
 (https://artisan-scope.org/). No Artisan source code is used in this project.

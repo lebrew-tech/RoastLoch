@@ -1,3 +1,4 @@
+import { getLang, tr, errorText } from './lang.js'
 import { NEXT_BRIDGE_CHANNEL, applyBridgeMessage, isAllowedOrigin } from '../shared/next-bridge.mjs'
 import { preference, saveLocal } from './storage.js'
 
@@ -6,13 +7,13 @@ const defaultUrl = 'https://lebrew-tech.github.io/RoastSee-NEXT-Console/'
 function consoleUrl(value) {
   const url = new URL(value || defaultUrl)
   if (url.username || url.password || !['http:', 'https:'].includes(url.protocol) ||
-      !isAllowedOrigin(url.origin, location.origin)) throw Error('无效的上位机地址')
+      !isAllowedOrigin(url.origin, location.origin)) throw Error(tr('无效的上位机地址'))
   return url
 }
 
 export function connectNext({ getRecords, receive, onStatus, notify, save = saveLocal }) {
   const sessions = new Map(), pending = new Map()
-  let url, child, bus, saveTimer, pullTimer, lastSnapshot, lastSeen = 0, pulling = false
+  let url, child, openedUrl, bus, saveTimer, pullTimer, lastSnapshot, lastSeen = 0, pulling = false
   let paused = false
   const deferred = []
   const status = { online: false, active: null, count: 0, lastSync: null, broadcast: false }
@@ -30,7 +31,7 @@ export function connectNext({ getRecords, receive, onStatus, notify, save = save
       for (const r of rows) if (pending.get(r.id) === r) pending.delete(r.id)
       if (message) notify(message)
     } catch (error) {
-      notify('NEXT 保存失败，请导出备份并检查浏览器存储权限 · ' + error.message)
+      notify(tr('NEXT 保存失败，请导出备份并检查浏览器存储权限') + ' · ' + errorText(error.message))
     }
   }
 
@@ -46,7 +47,7 @@ export function connectNext({ getRecords, receive, onStatus, notify, save = save
       if (!msg.sampleCount && !status.active) status.count = 0
       if (pulling && !msg.sampleCount) {
         pulling = false
-        notify('上位机已连，暂无实时采样')
+        notify(tr('上位机已连，暂无实时采样'))
       }
     } else {
       let result, snapshot
@@ -58,7 +59,7 @@ export function connectNext({ getRecords, receive, onStatus, notify, save = save
         }
         result = applyBridgeMessage(sessions, msg, getRecords())
       }
-      catch (error) { return notify('NEXT 同步失败 · ' + error.message) }
+      catch (error) { return notify(tr('NEXT 同步失败') + ' · ' + errorText(error.message)) }
       if (!result) return
       const { record, state, persist } = result
       const rows = result.records ?? [record]
@@ -69,13 +70,13 @@ export function connectNext({ getRecords, receive, onStatus, notify, save = save
         status.active = state.roasting ? record.id : null
         status.elapsed = state.samples.at(-1)?.second ?? 0
         status.count = state.samples.length
-        if (msg.type === 'start') message = 'NEXT 新炉次已保存，点击顶部状态查看实况'
-        if (msg.type === 'milestones') message = 'NEXT 里程碑已保存'
+        if (msg.type === 'start') message = tr('NEXT 新炉次已保存，点击顶部状态查看实况')
+        if (msg.type === 'milestones') message = tr('NEXT 里程碑已保存')
         if (msg.type === 'snapshot') {
-          if (pulling || finished || !status.lastSync || !state.roasting) message = 'NEXT 快照已保存 · ' + status.count + ' 个采样点'
+          if (pulling || finished || !status.lastSync || !state.roasting) message = tr('NEXT 快照已保存 · {count} 个采样点', {count:status.count})
           pulling = false
         }
-      } else message = 'NEXT 设备历史已保存 · ' + rows.length + ' 炉'
+      } else message = tr('NEXT 设备历史已保存 · {count} 炉', {count:rows.length})
       status.lastSync = new Date()
       for (const r of rows) pending.set(r.id, r)
       const complete = msg.type === 'history' || (msg.type === 'snapshot' && !state.roasting) ||
@@ -124,7 +125,7 @@ export function connectNext({ getRecords, receive, onStatus, notify, save = save
       preference('consoleUrl', url.href)
       return true
     } catch {
-      input.setCustomValidity('请使用同源、LeBrew GitHub Pages 或本机 localhost / 127.0.0.1 的完整地址')
+      input.setCustomValidity(tr('请使用同源、LeBrew GitHub Pages 或本机 localhost / 127.0.0.1 的完整地址'))
       input.reportValidity()
       return false
     }
@@ -137,19 +138,23 @@ export function connectNext({ getRecords, receive, onStatus, notify, save = save
     input.onchange = () => configure(input)
     document.querySelector('#next-open').onclick = () => {
       if (!configure(input)) return
-      if (child && !child.closed) child.focus()
-      else child = window.open(url.href, '_blank')
-      if (!child) return notify('请允许弹窗后再打开上位机')
+      const href = url.href === defaultUrl && getLang() === 'en' ? defaultUrl + '?lang=en' : url.href
+      if (child && !child.closed && openedUrl === href) child.focus()
+      else {
+        child = window.open(href, '_blank')
+        openedUrl = href
+      }
+      if (!child) return notify(tr('请允许弹窗后再打开上位机'))
       ping()
     }
     document.querySelector('#next-pull').onclick = () => {
       if (!configure(input)) return
       clearTimeout(pullTimer)
       pulling = true
-      notify('正在请求当前炉次…')
+      notify(tr('正在请求当前炉次…'))
       ping()
       pullTimer = setTimeout(() => {
-        if (pulling) notify('未收到快照，请用「打开 NEXT 上位机」建立连接')
+        if (pulling) notify(tr('未收到快照，请用「打开 NEXT 上位机」建立连接'))
         pulling = false
       }, 4000)
     }
@@ -165,7 +170,7 @@ export function connectNext({ getRecords, receive, onStatus, notify, save = save
       lastSnapshot = null
       flush()
       onStatus(status)
-      notify('NEXT 连接已断开，正在重新连接')
+      notify(tr('NEXT 连接已断开，正在重新连接'))
     }
     if (!status.online || quiet > 20000) ping()
   }, 3000)

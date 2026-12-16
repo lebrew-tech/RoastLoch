@@ -9,6 +9,6 @@ if not exist "node_modules\.bin\vite.cmd" (
 call npm run dev -- --open
 if not errorlevel 1 exit /b 0
 :failed
-echo RoastLab could not start. Check Node.js and port 5173.
+echo RoastLoch could not start. Check Node.js and port 5173.
 pause
 exit /b 1
