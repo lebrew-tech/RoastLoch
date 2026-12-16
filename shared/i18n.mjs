@@ -354,5 +354,9 @@ export const EN = {
   "稳定色值": "Smoothed Agtron",
   "色值波动": "Agtron variation",
   "复位缩放": "Reset zoom",
+  "曲线视图": "Chart view",
+  "全部": "All",
+  "仅 NEXT": "NEXT only",
+  "仅烘豆机": "Roaster only",
   "{event}，双击放大": "{event} · Double-click to zoom in"
 }

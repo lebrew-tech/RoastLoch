@@ -198,28 +198,41 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
   const btRor = rows.some(p => p.bt_ror != null)
   const hasPower = rows.some(p => p.power != null)
   const hasVariation = rows.some(p => p.agtron_variation != null)
-  const artisan = (hasTemp || btRor || hasPower) && !rows.some(s => s.agtron != null || s.ror != null || s.crack != null)
+  const hasNext = rows.some(s => s.agtron != null || s.ror != null || s.crack != null)
+  const hasRoaster = hasTemp || btRor || hasPower
+  const hasBoth = hasNext && hasRoaster
+  let mode = hasBoth && ['all', 'next', 'roaster'].includes(state?.mode) ? state.mode
+    : hasBoth ? 'all' : hasRoaster && !hasNext ? 'roaster' : 'next'
+  let prefTemp = state?.temp ?? (hasTemp || btRor), prefPower = state?.power ?? true, prefVariation = state?.variation ?? false
   const density = records.every(r => r.roast.audioUnit === 'density')
-  const readings = artisan ? ['bt', 'et'] : ['agtron', 'ror', 'crack']
-  if (artisan && btRor) readings.push('bt_ror')
-  if (artisan && hasPower) readings.push('power')
   const tempTip = btRor ? tr('实线 BT，虚线 ET · 豆温 ROR') : tr('实线 BT，虚线 ET')
-  let tip = artisan ? tempTip : tr('豆色模拟')
-  if (artisan && hasPower) {
-    if (btRor) tip = tr('实线 BT，虚线 ET · 豆温 ROR · 火力 %')
-    else tip = compare ? tempTip + ' · ' + tr('火力 %') : tr('实线 BT，虚线 ET · 紫线火力 %')
+  const roasterReadings = ['bt', 'et', ...(btRor ? ['bt_ror'] : []), ...(hasPower ? ['power'] : [])]
+  let roasterTip = tempTip
+  if (hasPower) {
+    if (btRor) roasterTip = tr('实线 BT，虚线 ET · 豆温 ROR · 火力 %')
+    else roasterTip = compare ? tempTip + ' · ' + tr('火力 %') : tr('实线 BT，虚线 ET · 紫线火力 %')
   }
   const fields = {
-    artisan, density, readings, btRor, power: hasPower && (artisan || (state?.power ?? true)),
-    temp: artisan || (state?.temp ?? (hasTemp || btRor)), variation: state?.variation ?? false, stable: !compare && data[0].stable,
+    artisan: mode === 'roaster', density, readings: mode === 'roaster' ? roasterReadings : ['agtron', 'ror', 'crack'],
+    btRor, power: hasPower && (mode === 'roaster' || (mode === 'all' && prefPower)),
+    temp: mode === 'roaster' ? (hasTemp || btRor) : mode === 'all' ? prefTemp : false,
+    variation: mode !== 'roaster' && prefVariation, stable: !compare && data[0].stable,
     labels: { agtron: 'AGTRON', ror: 'ROR', crack: density ? tr('爆裂声') : tr('音频'), bt: '°C',
       bt_ror: tr('豆温 ROR'), power: tr('火力 %'), agtron_variation: 'Δ AG' },
   }
+  const tipFor = m => m === 'roaster' ? roasterTip : tr('豆色模拟')
   let time = state?.time ?? second - offsets[0], domain = state?.zoom ?? full, layout
   const meter = document.createElement('section')
   meter.className = 'roast-meter' + (compare ? ' meter-dual' : '')
+  meter.dataset.mode = mode
   meter.setAttribute('aria-label', compare ? tr('双炉叠加仪表') : tr('烘焙回放仪表'))
-  meter.innerHTML = `<div class="meter-reads">${readout(records, fields)}</div>
+  meter.innerHTML = `${hasBoth ? `<div class="meter-modebar"><span class="meter-mode-label">${tr('曲线视图')}</span>
+      <div class="meter-modes" role="group" aria-label="${tr('曲线视图')}">
+        <button type="button" data-mode="all" aria-pressed="${mode === 'all'}">${tr('全部')}</button>
+        <button type="button" data-mode="next" aria-pressed="${mode === 'next'}">${tr('仅 NEXT')}</button>
+        <button type="button" data-mode="roaster" aria-pressed="${mode === 'roaster'}">${tr('仅烘豆机')}</button>
+      </div></div>` : ''}
+    <div class="meter-reads">${readout(records, fields)}</div>
     <div class="plot">
       <canvas role="slider" tabindex="0" aria-label="${tr('烘焙时间轴，方向键逐秒移动')}"></canvas>
       <div class="meter-bands">${records.map((_,i) => `<div>${compare ? '<b>' + 'AB'[i] + '</b>' : ''}</div>`).join('')}</div>
@@ -228,11 +241,11 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
       <svg class="meter-cursor" aria-hidden="true"><path/><g/>${records.map(() => '<circle r="4"/>').join('')}</svg>
     </div>
     <div class="meter-controls">
-      <span class="meter-tip">${tip}<span>　·　${tr('拖动定位，双击节点放大')}</span></span>
-      <span class="meter-stable" ${fields.stable ? '' : 'hidden'}>${tr('稳定色值')}</span>
-      ${(hasTemp || btRor) && !artisan ? `<button type="button" data-track="temp" title="${tempTip}">BT / ET${btRor ? ' · ' + tr('BT ROR') : ''} <span></span></button>` : ''}
-      ${hasPower && !artisan ? `<button type="button" data-track="power">${tr('火力')} <span></span></button>` : ''}
-      <button type="button" data-track="variation" ${hasVariation && !artisan ? '' : 'hidden'}>${tr('色值波动')} <span></span></button>
+      <span class="meter-tip"><span class="meter-tip-main">${tipFor(mode)}</span><span>　·　${tr('拖动定位，双击节点放大')}</span></span>
+      <span class="meter-stable" ${fields.stable && mode !== 'roaster' ? '' : 'hidden'}>${tr('稳定色值')}</span>
+      ${hasRoaster ? `<button type="button" data-track="temp" title="${tempTip}" ${mode === 'all' && (hasTemp || btRor) ? '' : 'hidden'}>BT / ET${btRor ? ' · ' + tr('BT ROR') : ''} <span></span></button>` : ''}
+      ${hasPower ? `<button type="button" data-track="power" ${mode === 'all' ? '' : 'hidden'}>${tr('火力')} <span></span></button>` : ''}
+      <button type="button" data-track="variation" ${hasVariation && mode !== 'roaster' ? '' : 'hidden'}>${tr('色值波动')} <span></span></button>
       <button type="button" class="meter-reset" hidden>${tr('复位缩放')}</button>
     </div>`
   const controls = host.querySelector('.controls')
@@ -242,15 +255,19 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
   const canvas = plot.querySelector('canvas')
   const cursor = plot.querySelector('.meter-cursor')
   const dots = cursor.querySelectorAll('circle')
-  const values = meter.querySelectorAll('.meter-value span')
+  const reads = meter.querySelector('.meter-reads')
+  let values = reads.querySelectorAll('.meter-value span')
   const buttons = meter.querySelectorAll('button[data-track]')
+  const modeButtons = meter.querySelectorAll('button[data-mode]')
+  const tipMain = meter.querySelector('.meter-tip-main')
+  const stableBadge = meter.querySelector('.meter-stable')
   const marks = plot.querySelector('.meter-marks')
   const labels = plot.querySelector('.meter-events')
   const reset = meter.querySelector('.meter-reset')
   const bands = plot.querySelector('.meter-bands')
   const ripple = host.closest('.log-sheet')?.querySelector('.ripple')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  bands.hidden = artisan
+  bands.hidden = fields.artisan
 
   function stopPulse() {
     for (const ring of [ripple, ...marks.querySelectorAll('.meter-ring')]) {
@@ -271,17 +288,17 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
       const valid = t >= 0 && t <= data[i].duration && (data[i].duration || r.samples.length)
       const p = sampleAt(r, valid ? t : -1)
       const digits = [valid ? clock(t) : '—']
-      for (const key of readings) {
+      for (const key of fields.readings) {
         const integer = (key === 'crack' || key === 'power') && Number.isInteger(p[key])
         digits.push(fixed(p[key], integer ? 0 : 1))
       }
       digits.forEach((v,j) => {
         const cell = values[j * records.length + i]
-        if (cell.textContent !== v) cell.textContent = v
+        if (cell && cell.textContent !== v) cell.textContent = v
       })
       times.push(digits[0])
-      const value = artisan ? p.bt ?? p.et : p.agtron
-      const axis = artisan ? maps.bt : maps.agtron
+      const value = fields.artisan ? p.bt ?? p.et : p.agtron
+      const axis = fields.artisan ? maps.bt : maps.agtron
       dots[i].style.display = value == null || !axis ? 'none' : ''
       if (value != null && axis) dots[i].setAttribute('cy', axis(value))
       for (const btn of buttons) {
@@ -308,7 +325,7 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
     nodes.forEach((n, j) => {
       const p = sampleAt(records[n.i], n.t)
       const temp = p.bt ?? p.et
-      const useTemp = maps.bt && temp != null && (n.key === 'tp' || p.agtron == null || artisan)
+      const useTemp = maps.bt && temp != null && (n.key === 'tp' || p.agtron == null || fields.artisan)
       const y = useTemp ? maps.bt(temp) : p.agtron != null && maps.agtron ? maps.agtron(p.agtron) : top
       const lx = left + positions[j]
       const color = compare ? (n.i ? teal : copper) : n.key === 'fc' ? copper : muted
@@ -339,18 +356,20 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
       return [{ key, label, t, i, position, x: x(position) }]
     })).sort((a, b) => a.position - b.position)
     const stacked = right - left < nodes.length * 44
-    const top = stacked ? 60 : 34, bottom = height - (artisan ? 25 : compare ? 54 : 39)
+    const top = stacked ? 60 : 34, bottom = height - (fields.artisan ? 25 : compare ? 54 : 39)
     layout = { left, right, top, bottom, x, domain, offsets, stacked }
     layout.maps = drawTracks(ctx, rows, data, layout, fields)
     bands.style.left = left + 'px'
     bands.style.width = right - left + 'px'
     records.forEach((r, i) => {
-      bands.children[i].style.backgroundImage = ribbon(r, domain.start + offsets[i], domain.end + offsets[i])
+      bands.children[i].style.backgroundImage = fields.artisan ? 'none'
+        : ribbon(r, domain.start + offsets[i], domain.end + offsets[i])
     })
     canvas.setAttribute('aria-valuemin', domain.start)
     canvas.setAttribute('aria-valuemax', domain.end)
     cursor.querySelector('path').setAttribute('d', `M0 ${top-1}V${bottom} M-4 ${top-2}h8l-4 5z`)
-    if (!artisan) cursor.querySelector('g').innerHTML = `<rect x="-2" y="${bottom+24}" width="4" height="${height-bottom-25}" rx="1"/>`
+    cursor.querySelector('g').innerHTML = fields.artisan ? ''
+      : `<rect x="-2" y="${bottom+24}" width="4" height="${height-bottom-25}" rx="1"/>`
     for (const btn of buttons) {
       btn.setAttribute('aria-pressed', fields[btn.dataset.track])
       if (!fields[btn.dataset.track]) btn.firstElementChild.textContent = ''
@@ -426,8 +445,36 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
   for (const btn of buttons) btn.onclick = () => {
     const key = btn.dataset.track
     fields[key] = !fields[key]
+    if (mode === 'all') {
+      if (key === 'temp') prefTemp = fields.temp
+      else if (key === 'power') prefPower = fields.power
+    }
+    if (key === 'variation') prefVariation = fields.variation
     draw()
   }
+  function applyMode(nextMode) {
+    if (!hasBoth || mode === nextMode) return
+    mode = nextMode
+    meter.dataset.mode = mode
+    fields.artisan = mode === 'roaster'
+    fields.readings = fields.artisan ? roasterReadings : ['agtron', 'ror', 'crack']
+    fields.temp = fields.artisan ? (hasTemp || btRor) : mode === 'all' ? prefTemp : false
+    fields.power = hasPower && (fields.artisan || (mode === 'all' && prefPower))
+    fields.variation = !fields.artisan && prefVariation
+    bands.hidden = fields.artisan
+    tipMain.textContent = tipFor(mode)
+    if (stableBadge) stableBadge.hidden = !(fields.stable && !fields.artisan)
+    for (const btn of buttons) {
+      const key = btn.dataset.track
+      btn.hidden = key === 'variation' ? !hasVariation || fields.artisan
+        : mode !== 'all' || (key === 'temp' && !hasTemp && !btRor)
+    }
+    for (const btn of modeButtons) btn.setAttribute('aria-pressed', btn.dataset.mode === mode)
+    reads.innerHTML = readout(records, fields)
+    values = reads.querySelectorAll('.meter-value span')
+    draw()
+  }
+  for (const btn of modeButtons) btn.onclick = () => applyMode(btn.dataset.mode)
   reset.onclick = resetZoom
   const observer = new ResizeObserver(draw)
   observer.observe(canvas)
@@ -449,7 +496,7 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
     stopPulse()
   }
   function snapshot() {
-    return { time, zoom:domain === full ? null : domain, temp:fields.temp, power:fields.power, variation:fields.variation }
+    return { mode, time, zoom:domain === full ? null : domain, temp:prefTemp, power:prefPower, variation:prefVariation }
   }
   return { update, refresh, resetZoom, pulse, destroy, snapshot }
 }

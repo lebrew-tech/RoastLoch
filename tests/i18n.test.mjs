@@ -66,6 +66,10 @@ test('六维键、阶段、节点、表头和错误随语言变化，切换后�
   assert.equal(markerLabels('en', true).tp, 'TP')
   assert.equal(t('en', 'BT ROR'), 'BT RoR')
   assert.equal(t('en', '实线 BT，虚线 ET · 豆温 ROR · 火力 %'), 'Solid BT, dashed ET · BT RoR · Power %')
+  assert.equal(t('en', '曲线视图'), 'Chart view')
+  assert.equal(t('en', '全部'), 'All')
+  assert.equal(t('en', '仅 NEXT'), 'NEXT only')
+  assert.equal(t('en', '仅烘豆机'), 'Roaster only')
   const r = normalizeRecord({ bean:{name:'手写豆名'}, roast:{level:'浅烘'}, events:{yellow:210,fc:340,drop:408},
     cupping:{notes:'手写笔记',ratings:{香气:8}}, brews:[{method:'V60',day:2,notes:'冲煮笔记'}] })
   const before = structuredClone(r)
