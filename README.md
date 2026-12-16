@@ -67,13 +67,68 @@ By default, batches and manual edits stay in this browser’s IndexedDB. Export 
 
 ## Optional GitHub sync (computer ↔ Android tablet or phone)
 
-1. [Create a GitHub repository](https://github.com/new) for your data, such as `yourname/roastlab-data`. Pick **Private** to keep your logs private or **Public** to share an open roast dataset (like the author’s [Loched12/roastlab-data](https://github.com/Loched12/roastlab-data)), and initialize with a README so the default branch has a commit.
-2. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Under **Only select repositories**, choose only your data repository and grant only [**Contents: Read and write**](https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents).
-3. On each device, open the same RoastLoch URL, go to **Connect & Import → Cross-device sync via GitHub**, enter the repository (e.g. `Loched12/roastlab-data`), branch (`main`), and token, then click **Test connection** and **Save & sync**.
+> **In short:** RoastLoch **has no central backend and collects no user telemetry**. Each user stores their own roast archive in **their own GitHub repository** (private or public). Your browser talks directly to the GitHub REST Contents API over HTTPS with your repo-scoped token, keeping desktop, Android tablet/phone, and optional AI (MCP) clients seamlessly in sync.
 
-Enable **Sync automatically when you save or finish a roast** to sync on page open, network reconnect, batch save/delete, NEXT drop, or device history import. Live frames stay local during capture to avoid API churn. Before switching devices, wait for **Cloud sync** in the header to report success, then tap **Cloud sync** on the other device if it is already open.
+### 1. How it works (serverless architecture)
 
-Synced files live under `roastlab-sync/` inside your data repository (untouched bundled examples stay excluded). **The latest edit wins per batch**, with local edits winning ties; deletions propagate cleanly. Tokens stay in `localStorage` on the local device only and are excluded from JSON backups. Use **Disconnect & clear token** to remove credentials while keeping your local roasts.
+```text
+Desktop browser (RoastLoch)                Android tablet / phone (RoastLoch)
+  └─ Local IndexedDB store                   └─ Local IndexedDB store
+        │                                          ▲
+        │  HTTPS + personal Fine-grained Token     │  Same origin + same Token
+        ▼  (direct GitHub REST Contents API)       │
+   Your own GitHub data repo (e.g. yourname/roastlab-data)
+     └─ roastlab-sync/
+         ├─ manifest.json          ← Batch index, updatedAt timestamps, deletions
+         └─ roasts/<id>.json       ← Full per-batch JSON (curves, markers, cupping, brews)
+```
+
+- **App repo and user data stay strictly separated**: `lebrew-tech/RoastLoch` serves only static frontend assets; your roast records live exclusively inside **your own GitHub repository**.
+- **Zero servers to run**: Static hosting such as GitHub Pages is enough for two-way cross-device sync.
+
+### 2. Step-by-step setup (configure once)
+
+#### Step 1: Create your own data repository
+1. Open [Create a new GitHub repository](https://github.com/new).
+2. Name it something clear such as `roastlab-data` (making `yourname/roastlab-data`).
+3. Choose visibility:
+   - Personal desktop ↔ tablet sync only: select **Private**.
+   - Share your roasts as an open dataset (like the author’s [Loched12/roastlab-data](https://github.com/Loched12/roastlab-data)): select **Public**.
+4. **Check `Add a README file`**, then click `Create repository` (ensuring `main` has an initial commit so the Contents API can read/write immediately).
+
+#### Step 2: Create a single-repo Fine-grained Token
+1. Open [GitHub Fine-grained personal access token creation](https://github.com/settings/personal-access-tokens/new).
+2. Fill in:
+   - **Token name**: any label, e.g. `roastloch-sync`.
+   - **Expiration**: pick **90 days** or **1 year** — **you generate one token once, not per roast or per session**.
+   - **Repository access**: select **`Only select repositories`** and pick **only** the data repository you created in Step 1.
+   - **Permissions → Repository permissions**: click **`+ Add permissions`**, choose **`Contents`**, and set it to **`Read and write`** (leave every other permission unset).
+3. Click **`Generate token`**, copy the token immediately, and save it in your password manager (GitHub displays it once only).
+
+#### Step 3: Configure once on your computer
+1. Open the live site <https://lebrew-tech.github.io/RoastLoch/?lang=en> (**use the permanent URL**, not temporary `127.0.0.1` ports, because browser storage is scoped per origin).
+2. Go to **Connect & Import → Cross-device sync via GitHub** and fill in:
+   - **Repository (`owner/repo`)**: e.g. `yourname/roastlab-data` (**omit `https://github.com/`**).
+   - **Branch**: `main`.
+   - **Token**: paste the Fine-grained Token generated in Step 2.
+3. Check **Sync automatically when you save or finish a roast**.
+4. Click **Test connection**, then **Save & sync**.
+
+#### Step 4: Configure once on your Android tablet or phone
+1. Open the **exact same URL** (<https://lebrew-tech.github.io/RoastLoch/?lang=en>) on your Android device.
+2. Enter the **same repository, same branch, and the exact same token** (no need to generate a second token), check auto-sync, and tap **Test connection → Save & sync**.
+3. Your tablet pulls existing synced batches immediately, and both devices stay synchronized from then on.
+
+### 3. Daily sync behavior & FAQ
+
+- **Q: Do I need to generate or re-enter a token every time?**
+  **No.** The token is stored in your browser’s `localStorage`. As long as the token has not expired, you keep using the same URL, and you do not clear site data or click **Disconnect & clear token**, RoastLoch syncs automatically without prompting again.
+- **When does auto-sync run?**
+  With auto-sync enabled, RoastLoch syncs on **page load, network reconnect, saving or deleting a batch, NEXT roast drop, and incoming device history** (live telemetry frames stay local during capture so GitHub API limits are never hammered). Wait for **Cloud sync** in the header to show success before switching devices, or tap **Cloud sync** on an already-open tab to pull updates.
+- **File layout & conflict rule:**
+  Synced batches are written under `roastlab-sync/` (untouched bundled demo records are never uploaded). **Latest edit wins per whole batch**, with local edits winning exact ties; deletions sync as well (a newer edit with the same ID can restore a deleted batch). Avoid editing the same batch on two devices simultaneously.
+- **Security & revocation:**
+  The token stays strictly inside your local browser’s `localStorage` and is excluded from **Back up all (JSON)** exports. Clicking **Disconnect & clear token** removes credentials locally while keeping all local batches; revoke compromised or expired tokens anytime in GitHub Settings.
 
 ## Connect an AI client via MCP
 

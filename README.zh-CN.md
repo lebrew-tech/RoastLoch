@@ -67,15 +67,68 @@ flowchart LR
 
 ## 可选的 GitHub 跨设备同步（电脑 ↔ Android 平板或手机）
 
-> 这就是从“只存本机”升级为“电脑烘完、平板查看、甚至公开分享数据集或给 AI 读取”的桥梁：代码仓库归代码，你的个人烘焙数据存在你自己的 GitHub 仓库里。
+> **一句话看懂**：RoastLoch **没有自己的中心服务器，也不会收集任何数据**。每位用户在 GitHub 建一个**自己的数据仓库**（可设私有或公开），浏览器拿你自己的 Token 直接读写那个仓库里的 `roastlab-sync/` 目录，就能把电脑上的烘豆记录无缝同步到 Android 平板、手机，甚至开放给 AI（MCP）读取。
 
-1. 在 GitHub [新建仓库](https://github.com/new)，例如 `yourname/roastlab-data`。只想自己保存选 **Private**，想开源分享烘豆数据选 **Public**（例如作者公开仓库 [Loched12/roastlab-data](https://github.com/Loched12/roastlab-data)），并勾选添加 README 让默认分支完成首次提交。
-2. 创建 [Fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)。在 **Only select repositories** 里只勾选上一步的数据仓库，在 **Repository permissions** 中仅授予 [**Contents: Read and write**](https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents)。
-3. 在电脑和 Android 平板上打开同一 RoastLoch 网址，进入 **连接与导入 → 跨设备同步（GitHub 仓库）**，填入同一仓库名（如 `Loched12/roastlab-data`）、分支（默认 `main`）和 Token，点击 **测试连接**，再点 **保存并同步**。
+### 1. 它是怎么做到的？（零后端原理）
 
-开启 **保存或收炉后自动同步** 后，打开页面、网络恢复、保存或删除炉次、NEXT 收炉以及收到设备历史时会自动同步（实时采集过程中不逐帧上传）。换设备前看顶栏 **云同步** 提示成功，另一端打开或轻点 **云同步** 即可拉取最新记录。
+```text
+电脑浏览器（RoastLoch）                     Android 平板 / 手机（RoastLoch）
+  └─ IndexedDB 本地库                          └─ IndexedDB 本地库
+        │                                            ▲
+        │  HTTPS + 个人 Fine-grained Token           │  同源站点 + 同一串 Token
+        ▼  （直接调 GitHub REST Contents API）        │
+   你的个人 GitHub 仓库（如 yourname/roastlab-data）
+     └─ roastlab-sync/
+         ├─ manifest.json          ← 炉次索引、更新时间与删除标记
+         └─ roasts/<id>.json       ← 每炉完整实测 JSON（曲线、节点、杯测、冲煮）
+```
 
-同步文件存放在数据仓库的 `roastlab-sync/` 目录下，未改动的内置样例不会污染你的仓库。**同一炉次按整锅更新时间取舍**，时间相同时本机优先；删除同样会同步。Token 仅保存在浏览器 `localStorage`，只在可信设备上配置，JSON 备份不会导出 Token 或同步配置。点击 **断开同步（清除 Token）** 会清除本机配置并保留炉次。
+- **代码仓与数据仓完全分离**：`lebrew-tech/RoastLoch` 只负责静态网页应用本身；你的烘豆记录存在**你自己账号下的数据仓库**里，别人的记录和你完全隔离。
+- **零门槛随处部署**：无需买服务器、无需配数据库，静态 GitHub Pages 就能直接完成跨端双向同步。
+
+### 2. 四步完成配置（只需配一次）
+
+#### 第 1 步：新建你自己的数据仓库
+1. 打开 [GitHub 新建仓库页面](https://github.com/new)。
+2. 仓库名建议填 `roastlab-data`（可自定义，如 `yourname/roastlab-data`）。
+3. 可见性按需选择：
+   - 只给自己电脑 ↔ 平板同步：选 **Private（私有）**。
+   - 想把自己的烘焙实测公开分享（类似作者公开库 [Loched12/roastlab-data](https://github.com/Loched12/roastlab-data)）：选 **Public（公开）**。
+4. **务必勾选 `Add a README file`**，然后点 `Create repository`（这样默认分支 `main` 才会完成首次提交，API 才能正常读写）。
+
+#### 第 2 步：生成仅限该仓库的 Fine-grained Token
+1. 打开 [GitHub Fine-grained Token 创建页](https://github.com/settings/personal-access-tokens/new)。
+2. 填写：
+   - **Token name**：任意便于辨认的名字，例如 `roastloch-sync`。
+   - **Expiration（有效期）**：建议选 **90 days（90 天）** 或 **1 year（1 年）** —— **生成一次即可长期使用，不需要每次同步都重新生成**。
+   - **Repository access**：选中 **`Only select repositories`**，下拉勾选你在第 1 步新建的**那一个数据仓库**（不要选其他仓库）。
+   - **Permissions → Repository permissions**：点右侧 **`+ Add permissions`**，找到 **`Contents`**，把右侧权限改为 **`Read and write`**（其余权限全部保持不选）。
+3. 点击底部绿色 **`Generate token`**，立刻复制生成的 Token 并存进密码管理器（GitHub 页面关闭后不会再次显示完整明文）。
+
+#### 第 3 步：在电脑端配置一次
+1. 打开正式线上地址 <https://lebrew-tech.github.io/RoastLoch/>（**请用正式固定域名配置**，不要在临时测试端口如 `127.0.0.1` 配置，浏览器按域名隔离本地存储）。
+2. 进入顶部导航 **连接与导入 → 跨设备同步（GitHub 仓库）**，逐项填写：
+   - **仓库（`owner/repo`）**：例如 `yourname/roastlab-data`（**不要加 `https://github.com/`**）。
+   - **分支**：填默认分支 `main`。
+   - **Token**：粘贴第 2 步生成的 Fine-grained Token。
+3. 建议勾选 **保存或收炉后自动同步**。
+4. 先点 **测试连接** 确认权限正常，再点 **保存并同步**，顶部出现成功状态即完成。
+
+#### 第 4 步：在 Android 平板 / 手机配置同一套凭证
+1. 在平板或手机浏览器打开**同一个网址** <https://lebrew-tech.github.io/RoastLoch/>。
+2. 同样进入 **连接与导入 → 跨设备同步（GitHub 仓库）**，填入**同一个仓库名、同一分支名，以及同一串 Token**（无需再建新 Token），勾选自动同步。
+3. 点 **测试连接 → 保存并同步**，平板就会把云端现有烘豆记录自动拉回本地，此后双端互通。
+
+### 3. 日常自动同步与常见问题
+
+- **Q：每次打开网页或同步都要重新生成 / 输入 Token 吗？**
+  **不需要。** Token 保存在当前浏览器的 `localStorage` 中；只要未过期、未清理浏览器站点数据、未点 **断开同步（清除 Token）** 且继续访问同一网址，以后打开页面和收炉都会自动同步。只有 Token 到期、换新设备或清缓存时才需再填一次。
+- **什么时候会自动触发同步？**
+  开启自动同步后，在 **打开页面、网络恢复、保存或删除炉次、NEXT 收炉落库、上位机推送历史记录** 这 5 个时刻自动双向同步；烘焙进行中的逐秒实时帧保留在本地内存，不会频繁刷 GitHub API。换设备前等顶栏 **云同步** 显示成功，另一端轻点 **云同步** 或刷新即可拉到最新数据。
+- **文件结构与冲突规则**：
+  同步数据保存在数据仓的 `roastlab-sync/` 下（未改动过的内置样例不会上传）。**同一炉次按整锅更新时间取舍**（时间完全一致时本机优先）；删除操作也会同步，若之后有更新时间的同 ID 记录可恢复。请尽量避免两台设备同时编辑同一锅。
+- **安全与权限撤回**：
+  Token 仅存于你本机浏览器的 `localStorage`，不会写入软件自身源码，也不会进入「导出全部备份 JSON」。点击 **断开同步（清除 Token）** 会清除本机配置并保留本地所有烘焙记录；若需彻底废止旧 Token，随时去 GitHub 设置页点击 Revoke 即可。
 
 ## 通过 MCP 接入 AI
 
