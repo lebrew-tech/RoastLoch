@@ -25,12 +25,12 @@ const tool = (name, description, inputSchema) => ({
 export const tools = [
   tool('list_roasts', 'Search roast summaries, newest roast date first. Times are seconds and DTR/loss are percentages.',
     object({ query:text, limit:{ type:'integer', minimum:1 } })),
-  tool('get_roast', 'Read a roast with metrics and milestone snapshots. Raw samples are opt-in and downsampled.',
+  tool('get_roast', 'Read a roast with metrics, milestone snapshots and available BT/ET (°C), BT RoR (°C/min) and power (%) ranges. Raw samples are opt-in and downsampled.',
     object({ id, includeSamples:{ type:'boolean', default:false },
       maxSamples:{ type:'integer', minimum:2, maximum:400, default:80 } }, ['id'])),
   tool('compare_roasts', 'Compare two roasts. Deltas are B minus A in seconds, Agtron, percentage points or score points.',
     object({ idA:id, idB:id }, ['idA','idB'])),
-  tool('analyze_roast', 'Analyze phases, Agtron decline, RoR and the densest 15 s of first crack (count is active frames). Inferences never change the roast.',
+  tool('analyze_roast', 'Analyze phases, BT/ET (°C), BT RoR (°C/min), power (%), Agtron decline, RoR and the densest 15 s of first crack (count is active frames). Inferences never change the roast.',
     object({ id }, ['id'])),
   tool('update_roast_notes', 'Edit cupping results. Notes append by default. Use one key per rating, in English or Chinese.',
     object({ id, score:percent, flavors:{ type:'array', items:requiredText },
@@ -46,7 +46,7 @@ export const tools = [
       bean:patch({ name:requiredText, ...fields(['english','origin','estate','variety','process','altitude'], text) }),
       roast:patch({ date:requiredText, level:text, machine:text, greenWeight:positive, roastedWeight:positive,
         chargeTemp:positive, dropAgtron:{ ...positive, maximum:300 } }),
-      events:patch(fields(['yellow','fc','sc','drop'], positive))
+      events:patch(fields(['tp','yellow','fc','sc','drop'], positive))
     }, ['id']))
 ]
 
@@ -200,27 +200,43 @@ function downsample(rows, markers, limit = 80) {
   return indices.sort((a,b) => a-b).map(i => rows[i])
 }
 
+function roasterStats(rows) {
+  const stats = {}
+  for (const row of rows) for (const key of ['bt','et','bt_ror','power']) {
+    const value = row[key]
+    if (value == null) continue
+    const range = stats[key] ??= { start:value, min:value, max:value }
+    range.end = value
+    range.min = Math.min(range.min, value)
+    range.max = Math.max(range.max, value)
+  }
+  return stats
+}
+
 const phaseNames = phaseLabels('en')
-function phaseStats(r) {
-  const { yellow, fc, drop } = r.events
+function curveStats(rows, events) {
+  const { yellow, fc, drop } = events
   const boundaries = [0,yellow,fc,drop]
-  const colors = r.samples.filter(s => s.agtron != null && s.second <= drop)
-  return phases(r.events).map((percent,i) => {
+  const stages = phases(events).map((percent,i) => {
     const start = boundaries[i], end = boundaries[i+1]
     const seconds = end - start
-    const first = colors.find(s => s.second >= start && s.second <= end)
-    const last = colors.findLast(s => s.second >= start && s.second <= end)
+    const stage = rows.filter(s => s.second >= start && s.second <= end)
+    const first = stage.find(s => s.agtron != null)
+    const last = stage.findLast(s => s.agtron != null)
     const agtronPerMinute = first && last !== first
       ? (first.agtron - last.agtron) * 60 / (last.second - first.second) : null
-    return { name:phaseNames[i], seconds, percent, agtronPerMinute }
+    return { name:phaseNames[i], seconds, percent, agtronPerMinute, ...roasterStats(stage) }
   })
+  return { phases:stages, ...roasterStats(rows) }
 }
 
 function detail(r, { includeSamples, maxSamples } = {}) {
   const { samples, ...record } = r
+  const m = metrics(r)
   const eventSamples = Object.fromEntries(Object.entries(r.events).map(([k,v]) => [k, nearest(samples, v)]))
   return {
-    ...record, metrics:metrics(r), phases:phaseStats(r), eventSamples, sampleCount:samples.length,
+    ...record, metrics:m, ...curveStats(samples.filter(s => s.second <= m.duration),r.events),
+    eventSamples, sampleCount:samples.length,
     ...(includeSamples && { samples:downsample(samples, Object.values(eventSamples), maxSamples) })
   }
 }
@@ -228,7 +244,7 @@ function detail(r, { includeSamples, maxSamples } = {}) {
 const difference = (a,b) => a == null || b == null ? null : b - a
 function compare(a,b) {
   return { a,b, delta:{
-    events:Object.fromEntries(Object.keys(a.events).map(k => [k,difference(a.events[k],b.events[k])])),
+    events:Object.fromEntries(Object.keys({ ...a.events,...b.events }).map(k => [k,difference(a.events[k],b.events[k])])),
     dropAgtron:difference(a.metrics.dropAgtron,b.metrics.dropAgtron),
     dtr:difference(a.metrics.dtr,b.metrics.dtr), loss:difference(a.metrics.loss,b.metrics.loss),
     cuppingScore:difference(a.cupping.score,b.cupping.score),
@@ -274,7 +290,8 @@ function analyze(r) {
   }
   const { events, roast, cupping } = inferMissing({ ...r, cupping:{ notes:'' } })
   return {
-    id:r.id, metrics:m, phases:phaseStats(r), agtron, ror:{ peak, mean:count ? sum/count : null },
+    id:r.id, metrics:m, ...curveStats(rows,r.events), ...(r.events.tp != null && { tp:r.events.tp }),
+    agtron, ror:{ peak, mean:count ? sum/count : null },
     crackWindow:denseWindow(rows,events,roast.audioUnit), inference:{ events, roast, notes:cupping.notes }
   }
 }

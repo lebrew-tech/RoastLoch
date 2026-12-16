@@ -2,8 +2,7 @@ import { gsap } from 'gsap'
 import { markerLabels } from '../shared/i18n.mjs'
 import { clock } from './almanac.js'
 import { getLang, tr } from './lang.js'
-import { placeLabels, ribbon, sampleAt, scaleFor, series, timeDomain, timeTicks, trackBands, zoomDomain } from './telemetry.js'
-import './chart.css'
+import { placeLabels, ribbon, sampleAt, scaleFor, series, stepped, timeDomain, timeTicks, trackBands, zoomDomain } from './telemetry.js'
 
 export { ribbon, sampleAt }
 
@@ -14,7 +13,7 @@ const fixed = (n, digits = 1) => n == null ? '—' : n.toFixed(digits).replace('
 
 function surface(canvas) {
   const { clientWidth: width, clientHeight: height } = canvas
-  const scale = window.devicePixelRatio || 1
+  const scale = globalThis.devicePixelRatio || 1
   canvas.width = Math.round(width * scale)
   canvas.height = Math.round(height * scale)
   const ctx = canvas.getContext('2d')
@@ -28,6 +27,7 @@ function trace(ctx, stream, key, x, y, color, weight, dash = []) {
   ctx.lineWidth = weight
   ctx.lineJoin = ctx.lineCap = 'round'
   ctx.setLineDash(dash)
+  if (key === 'power') ctx.fillStyle = 'rgba(123,78,163,0.08)'
   ctx.beginPath()
   let prev
   for (let i = 0; i < stream.points.length; i++) {
@@ -41,7 +41,11 @@ function trace(ctx, stream, key, x, y, color, weight, dash = []) {
       ctx.moveTo(px, py)
       ctx.lineTo(px, py)
     } else {
-      if (key === 'ror') ctx.lineTo(px, y(prev[key]))
+      if (stepped.has(key)) ctx.lineTo(px, y(prev[key]))
+      if (key === 'power') {
+        const left = x(prev.second), level = y(prev.power)
+        ctx.fillRect(left, level, px - left, y(0) - level)
+      }
       ctx.lineTo(px, py)
     }
     prev = p
@@ -53,13 +57,14 @@ function trace(ctx, stream, key, x, y, color, weight, dash = []) {
 export function drawMini(canvas, record) {
   const { ctx, width, height } = surface(canvas)
   const data = series(record)
-  const scale = scaleFor(data.samples, ['agtron'], 5)
+  const agtron = scaleFor(data.samples, ['agtron'], 5)
+  const scale = agtron ?? scaleFor(data.samples, ['bt'], 5)
   if (!scale) return
-  trace(ctx, data.next, 'agtron', t => t * width / (data.duration || 1),
+  trace(ctx, agtron ? data.next : data.temp, agtron ? 'agtron' : 'bt', t => t * width / (data.duration || 1),
     v => 2 + (height - 4) * (scale.max - v) / (scale.max - scale.min), copper, 1.35)
 }
 
-function drawTracks(ctx, rows, data, layout, fields) {
+export function drawTracks(ctx, rows, data, layout, fields) {
   const { left, right, top, bottom, x, domain, offsets } = layout
   const dual = data.length > 1
   ctx.font = '500 11px "IBM Plex Mono", monospace'
@@ -151,6 +156,8 @@ function drawTracks(ctx, rows, data, layout, fields) {
       } else if (isBT) {
         trace(ctx, s.temp, 'bt', px, y, dual ? ink : '#2D3632', 1.5)
         trace(ctx, s.temp, 'et', px, y, dual ? ink : '#6D7772', 1.5, [4, 4])
+      } else if (key === 'bt_ror' || key === 'power') {
+        trace(ctx, s.temp, key, px, y, dual ? ink : key === 'power' ? '#7B4EA3' : teal, 1.5)
       } else {
         trace(ctx, s.next, key, px, y, dual ? ink : key === 'ror' ? teal : '#6E7D76', 1.5)
       }
@@ -160,38 +167,53 @@ function drawTracks(ctx, rows, data, layout, fields) {
   return maps
 }
 
-const icons = [
-  '<circle cx="8" cy="8" r="6"/><path d="M8 4v4l3 2"/>',
-  '<path d="M0 10Q4 2 9 7T16 9"/>',
-  '<path d="M0 12h5V8h6V4h5"/>',
-  '<path d="M2 12V8m4 4V3m4 9V5m4 7V9"/>',
-]
+const curve = '<path d="M0 10Q4 2 9 7T16 9"/>'
+const steps = '<path d="M0 12h5V8h6V4h5"/>'
+const icons = {
+  time: '<circle cx="8" cy="8" r="6"/><path d="M8 4v4l3 2"/>',
+  agtron: curve, bt: curve, et: '<path stroke-dasharray="3 2" d="M0 10Q4 2 9 7T16 9"/>',
+  ror: steps, bt_ror: steps, power: steps,
+  crack: '<path d="M2 12V8m4 4V3m4 9V5m4 7V9"/>',
+}
 
-function readout(records, { density, artisan, labels }) {
-  const titles = artisan ? [tr('时间'), 'BT °C', 'ET °C']
-    : [tr('时间'), labels.agtron, labels.ror, labels.crack + (density ? ' /s' : '')]
+function readout(records, { density, readings, labels }) {
+  const titles = { ...labels, time: tr('时间'), bt: 'BT °C', et: 'ET °C', bt_ror: tr('BT ROR'),
+    crack: labels.crack + (density ? ' /s' : '') }
   const units = { density: tr('次/s'), level: tr('音量档位'), '': tr('音频值') }
   const mixed = records.some(r => r.roast.audioUnit !== records[0].roast.audioUnit)
-  return titles.map((title, i) => `<div class="meter-read">
-    <div class="meter-title"><svg viewBox="0 0 16 16" aria-hidden="true">${icons[i]}</svg>${title}</div>
-    ${records.map((r, j) => `<div class="meter-value">${i === 0 && records.length > 1 ? '<small>' + 'AB'[j] + '</small>' : ''}<span></span>${i === 3 && mixed ? '<small>' + units[r.roast.audioUnit] + '</small>' : ''}</div>`).join('')}
+  return ['time', ...readings].map(key => `<div class="meter-read" data-key="${key}">
+    <div class="meter-title"><svg viewBox="0 0 16 16" aria-hidden="true">${icons[key]}</svg>${titles[key]}</div>
+    ${records.map((r, j) => `<div class="meter-value">${key === 'time' && records.length > 1 ? '<small>' + 'AB'[j] + '</small>' : ''}<span></span>${key === 'crack' && mixed ? '<small>' + units[r.roast.audioUnit] + '</small>' : ''}</div>`).join('')}
   </div>`).join('')
 }
 
 export function mountChart(host, record, { second = 0, onSeek, compare, alignFC, state } = {}) {
-  const markers = markerLabels(getLang())
+  const markers = markerLabels(getLang(), true)
   const records = compare ? [record, compare] : [record]
   const data = records.map(series)
   let rows = data.flatMap(s => s.samples)
   const full = timeDomain(records, alignFC)
   const { offsets } = full
   const hasTemp = rows.some(p => p.bt != null || p.et != null)
+  const btRor = rows.some(p => p.bt_ror != null)
+  const hasPower = rows.some(p => p.power != null)
   const hasVariation = rows.some(p => p.agtron_variation != null)
-  const artisan = hasTemp && !rows.some(s => s.agtron != null || s.ror != null || s.crack != null)
+  const artisan = (hasTemp || btRor || hasPower) && !rows.some(s => s.agtron != null || s.ror != null || s.crack != null)
   const density = records.every(r => r.roast.audioUnit === 'density')
+  const readings = artisan ? ['bt', 'et'] : ['agtron', 'ror', 'crack']
+  if (artisan && btRor) readings.push('bt_ror')
+  if (artisan && hasPower) readings.push('power')
+  const tempTip = btRor ? tr('实线 BT，虚线 ET · 豆温 ROR') : tr('实线 BT，虚线 ET')
+  let tip = artisan ? tempTip : tr('豆色模拟')
+  if (artisan && hasPower) {
+    if (btRor) tip = tr('实线 BT，虚线 ET · 豆温 ROR · 火力 %')
+    else tip = compare ? tempTip + ' · ' + tr('火力 %') : tr('实线 BT，虚线 ET · 紫线火力 %')
+  }
   const fields = {
-    artisan, density, temp: state?.temp ?? artisan, variation: state?.variation ?? false, stable: !compare && data[0].stable,
-    labels: { agtron: 'AGTRON', ror: 'ROR', crack: density ? tr('爆裂声') : tr('音频'), bt: '°C', agtron_variation: 'Δ AG' },
+    artisan, density, readings, btRor, power: hasPower && (artisan || !!state?.power),
+    temp: state?.temp ?? artisan, variation: state?.variation ?? false, stable: !compare && data[0].stable,
+    labels: { agtron: 'AGTRON', ror: 'ROR', crack: density ? tr('爆裂声') : tr('音频'), bt: '°C',
+      bt_ror: tr('豆温 ROR'), power: tr('火力 %'), agtron_variation: 'Δ AG' },
   }
   let time = state?.time ?? second - offsets[0], domain = state?.zoom ?? full, layout
   const meter = document.createElement('section')
@@ -206,10 +228,11 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
       <svg class="meter-cursor" aria-hidden="true"><path/><g/>${records.map(() => '<circle r="4"/>').join('')}</svg>
     </div>
     <div class="meter-controls">
-      <span class="meter-tip">${artisan ? tr('实线 BT，虚线 ET') : tr('豆色模拟')}<span>　·　${tr('拖动定位，双击节点放大')}</span></span>
+      <span class="meter-tip">${tip}<span>　·　${tr('拖动定位，双击节点放大')}</span></span>
       <span class="meter-stable" ${fields.stable ? '' : 'hidden'}>${tr('稳定色值')}</span>
-      ${hasTemp && !artisan ? `<button type="button" data-track="temp" title="${tr('实线 BT，虚线 ET')}">BT / ET <span></span></button>` : ''}
-      <button type="button" data-track="variation" ${hasVariation ? '' : 'hidden'}>${tr('色值波动')} <span></span></button>
+      ${(hasTemp || btRor) && !artisan ? `<button type="button" data-track="temp" title="${tempTip}">BT / ET${btRor ? ' · ' + tr('BT ROR') : ''} <span></span></button>` : ''}
+      ${hasPower && !artisan ? `<button type="button" data-track="power">${tr('火力')} <span></span></button>` : ''}
+      <button type="button" data-track="variation" ${hasVariation && !artisan ? '' : 'hidden'}>${tr('色值波动')} <span></span></button>
       <button type="button" class="meter-reset" hidden>${tr('复位缩放')}</button>
     </div>`
   const controls = host.querySelector('.controls')
@@ -248,8 +271,10 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
       const valid = t >= 0 && t <= data[i].duration && (data[i].duration || r.samples.length)
       const p = sampleAt(r, valid ? t : -1)
       const digits = [valid ? clock(t) : '—']
-      if (artisan) digits.push(fixed(p.bt), fixed(p.et))
-      else digits.push(fixed(p.agtron), fixed(p.ror), fixed(p.crack, Number.isInteger(p.crack) ? 0 : 1))
+      for (const key of readings) {
+        const integer = (key === 'crack' || key === 'power') && Number.isInteger(p[key])
+        digits.push(fixed(p[key], integer ? 0 : 1))
+      }
       digits.forEach((v,j) => {
         const cell = values[j * records.length + i]
         if (cell.textContent !== v) cell.textContent = v
@@ -260,9 +285,10 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
       dots[i].style.display = value == null || !axis ? 'none' : ''
       if (value != null && axis) dots[i].setAttribute('cy', axis(value))
       for (const btn of buttons) {
-        const temp = btn.dataset.track === 'temp'
-        if (!fields[btn.dataset.track]) continue
-        const reading = temp ? fixed(p.bt) + ' / ' + fixed(p.et) + ' °C' : fixed(p.agtron_variation, 3)
+        const key = btn.dataset.track
+        if (!fields[key]) continue
+        const reading = key === 'temp' ? fixed(p.bt) + ' / ' + fixed(p.et) + ' °C' + (btRor ? ' · ' + fixed(p.bt_ror) + ' °C/min' : '')
+          : key === 'power' ? fixed(p.power) + '%' : fixed(p.agtron_variation, 3)
         const span = btn.firstElementChild
         if (i === 0) span.textContent = reading
         else span.textContent += ' · ' + reading
@@ -272,22 +298,18 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
     canvas.setAttribute('aria-valuetext', times.join(' / '))
   }
 
-  function drawNodes() {
-    const { x, top, bottom, left, right, maps } = layout
-    const nodes = records.flatMap((r, i) => Object.entries(markers).flatMap(([key, label]) => {
-      const t = r.events[key], position = t - offsets[i]
-      if (t == null || position < domain.start || position > domain.end) return []
-      const p = sampleAt(r, t)
-      const value = artisan ? p.bt ?? p.et : p.agtron
-      const axis = artisan ? maps.bt : maps.agtron
-      return [{ key, label, t, i, position, x: x(position), y: value != null && axis ? axis(value) : top }]
-    })).sort((a, b) => a.x - b.x)
+  function drawNodes(nodes) {
+    const { top, bottom, left, right, maps, stacked } = layout
     const labelWidth = compare ? 104 : 92
     const detailed = right - left >= nodes.length * labelWidth
     const size = detailed ? labelWidth : 44
-    const positions = placeLabels(nodes.map(n => n.x - left), right - left, size)
+    const positions = placeLabels(nodes.map(n => n.x - left), right - left, stacked ? size / 2 : size)
     let svg = '', html = ''
     nodes.forEach((n, j) => {
+      const p = sampleAt(records[n.i], n.t)
+      const temp = p.bt ?? p.et
+      const useTemp = maps.bt && temp != null && (n.key === 'tp' || p.agtron == null || artisan)
+      const y = useTemp ? maps.bt(temp) : p.agtron != null && maps.agtron ? maps.agtron(p.agtron) : top
       const lx = left + positions[j]
       const color = compare ? (n.i ? teal : copper) : n.key === 'fc' ? copper : muted
       const name = (compare ? 'AB'[n.i] + ' ' : '') + n.label
@@ -295,11 +317,11 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
       const text = compare && !detailed ? `<small>${'AB'[n.i]}</small>${n.label}` : name
       const anchor = clamp(n.x, lx - size * .36, lx + size * .36)
       svg += `<path d="M${anchor} ${top-8} L${n.x} ${top} V${bottom}" stroke="rgba(21,25,23,.22)" stroke-dasharray="3 5" fill="none"/>
-        <circle cx="${n.x}" cy="${n.y}" r="4" fill="#fff" stroke="${compare ? color : copper}" stroke-width="1.6"/>
-        <circle cx="${n.x}" cy="${n.y}" r="12" data-time="${n.position}" fill="transparent"/>`
-      if (n.key === 'fc' && !n.i) svg += `<g transform="translate(${n.x},${n.y})" fill="none" stroke="${copper}">
+        <circle cx="${n.x}" cy="${y}" r="4" fill="#fff" stroke="${compare ? color : copper}" stroke-width="1.6"/>
+        <circle cx="${n.x}" cy="${y}" r="12" data-time="${n.position}" fill="transparent"/>`
+      if (n.key === 'fc' && !n.i) svg += `<g transform="translate(${n.x},${y})" fill="none" stroke="${copper}">
         <circle class="meter-ring" opacity="0"/><circle class="meter-ring" opacity="0"/></g>`
-      html += `<button type="button" style="left:${lx}px;color:${color}" data-time="${n.position}" aria-label="${title}" title="${tr('{event}，双击放大', { event: title })}">${text}${detailed ? '<span>' + clock(n.t) + '</span>' : ''}</button>`
+      html += `<button type="button" style="left:${lx}px;top:${stacked && j % 2 ? 26 : 0}px;color:${color}" data-time="${n.position}" aria-label="${title}" title="${tr('{event}，双击放大', { event: title })}">${text}${detailed ? '<span>' + clock(n.t) + '</span>' : ''}</button>`
     })
     stopPulse()
     marks.innerHTML = svg
@@ -310,9 +332,15 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
     const { ctx, width, height } = surface(canvas)
     if (!width || !height) return
     const left = width < 490 ? 41 : 55, right = width - (width < 490 ? 22 : 30)
-    const top = 34, bottom = height - (artisan ? 25 : compare ? 54 : 39)
     const x = t => left + (t - domain.start) * (right - left) / (domain.end - domain.start)
-    layout = { left, right, top, bottom, x, domain, offsets }
+    const nodes = records.flatMap((r, i) => Object.entries(markers).flatMap(([key, label]) => {
+      const t = r.events[key], position = t - offsets[i]
+      if (t == null || position < domain.start || position > domain.end) return []
+      return [{ key, label, t, i, position, x: x(position) }]
+    })).sort((a, b) => a.position - b.position)
+    const stacked = right - left < nodes.length * 44
+    const top = stacked ? 60 : 34, bottom = height - (artisan ? 25 : compare ? 54 : 39)
+    layout = { left, right, top, bottom, x, domain, offsets, stacked }
     layout.maps = drawTracks(ctx, rows, data, layout, fields)
     bands.style.left = left + 'px'
     bands.style.width = right - left + 'px'
@@ -328,7 +356,7 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
       if (!fields[btn.dataset.track]) btn.firstElementChild.textContent = ''
     }
     reset.hidden = domain === full
-    drawNodes()
+    drawNodes(nodes)
     showTime()
   }
 
@@ -421,7 +449,7 @@ export function mountChart(host, record, { second = 0, onSeek, compare, alignFC,
     stopPulse()
   }
   function snapshot() {
-    return { time, zoom:domain === full ? null : domain, temp:fields.temp, variation:fields.variation }
+    return { time, zoom:domain === full ? null : domain, temp:fields.temp, power:fields.power, variation:fields.variation }
   }
   return { update, refresh, resetZoom, pulse, destroy, snapshot }
 }

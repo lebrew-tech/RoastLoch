@@ -6,8 +6,11 @@ export function phases({ yellow, fc, drop }) {
 }
 
 export function checkEvents(events, lang = 'zh') {
-  const times = ['yellow', 'fc', 'sc', 'drop'].map(key => events[key]).filter(t => t != null)
-  if (times.some((time, i) => i && time <= times[i - 1])) throw Error(t(lang, '请按黄点、一爆、二爆、下豆的先后顺序填写时间'))
+  const times = ['tp', 'yellow', 'fc', 'sc', 'drop'].map(key => events[key]).filter(t => t != null)
+  if (times.some((time, i) => i && time <= times[i - 1])) {
+    throw Error(events.tp == null ? t(lang, '请按黄点、一爆、二爆、下豆的先后顺序填写时间')
+      : t(lang, '请按回温点、黄点、一爆、二爆、下豆的先后顺序填写时间'))
+  }
 }
 
 export function searchRecords(records, query) {

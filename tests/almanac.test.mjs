@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { metrics, normalizeRecord, ratingKeys, toMarkdown } from '../shared/record.mjs'
 import { advance, checkEvents, clock, compareRows, phases, searchRecords, smooth, sourceLabel } from '../src/almanac.js'
 import { brewForm, editedRecord, editForm, esc } from '../src/forms.js'
-import { coverMetrics, coverPage, corridorPage } from '../src/pages.js'
+import { coverMetrics, coverPage, corridorPage, roastProfile } from '../src/pages.js'
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 const archive = id => JSON.parse(read('public/data/roasts/' + id + '.json'))
@@ -101,6 +101,24 @@ test('双炉差值按 B − A 计算，区分秒、百分点和分数，缺失�
   assert.deepEqual(rows.杯测总分, ['86.25分', '87.75分', '+1.5分'])
   b.events.fc = 400.5
   assert.deepEqual(compareRows(a,b)[1], ['一爆', '06:40', '06:40.5', '+0.5s'])
+})
+
+test('回温点可补录与清空，双炉任一有值才显示首行，列表只取下豆前最后有效豆温', () => {
+  const a = normalizeRecord({ ...guji, samples: [
+    { second: 555, bt: 189 }, { second: 556, et: 207 }, { second: 557, bt: 100 }
+  ] })
+  const b = editedRecord(a, [['events.tp', '75']])
+  assert.match(editForm(b), /回温 \(秒\).*name="events\.tp".*value="75".*name="events\.yellow"/s)
+  assert.match(roastProfile(b), /入豆温.*回温点<\/dt><dd>01:15.*二爆/)
+  assert.doesNotMatch(roastProfile(a), /回温点/)
+  assert.equal(coverMetrics(b,false).match(/<div>/g).length, 6)
+  assert.match(corridorPage([b],b), /189\.0°C BT/)
+  assert.throws(() => editedRecord(b, [['events.tp', '244']]), /先后顺序/)
+  assert.equal(compareRows(a,a).length, 8)
+  assert.deepEqual(compareRows(a,b)[0], ['回温', '—', '01:15', '—'])
+  assert.deepEqual(compareRows(b,a,'en')[0], ['TP', '01:15', '—', '—'])
+  assert.deepEqual(compareRows(b, editedRecord(b, [['events.tp','80']]))[0], ['回温', '01:15', '01:20', '+5s'])
+  assert.deepEqual(editedRecord(b, [['events.tp', '']]).events, a.events)
 })
 
 test('档案检索同时匹配多个关键词、英文大小写、风味和烘豆机', () => {

@@ -13,7 +13,8 @@ export function t(lang, key, vars = {}) {
 
 export const ratingLabel = (lang, key) => t(lang, key)
 export const phaseLabels = lang => ['脱水', '梅纳', '发展'].map(key => t(lang, key))
-export const markerLabels = lang => ({
+export const markerLabels = (lang, includeTP = false) => ({
+  ...(includeTP && { tp:t(lang, '回温') }),
   yellow:t(lang, '黄点'), fc:t(lang, '一爆'), sc:t(lang, '二爆'), drop:t(lang, '下豆')
 })
 export function roastLevel(lang, level) {
@@ -30,6 +31,8 @@ export const EN = {
   "脱水": "Drying",
   "梅纳": "Maillard",
   "发展": "Development",
+  "回温": "TP",
+  "回温点": "Turning point",
   "黄点": "Yellow",
   "一爆": "FC",
   "二爆": "SC",
@@ -109,6 +112,7 @@ export const EN = {
   "入豆温 (°C)": "Charge temperature (°C)",
   "生重 (g)": "Green weight (g)",
   "熟重 (g)": "Roasted weight (g)",
+  "回温 (秒)": "Turning point (s)",
   "黄点 (秒)": "Yellow (s)",
   "一爆 (秒)": "First crack (s)",
   "二爆 (秒)": "Second crack (s)",
@@ -234,7 +238,7 @@ export const EN = {
   "文件中有重复 ID，请分炉导入": "Duplicate IDs found. Import one roast at a time.",
   "将替换 {count} 份同 ID 炉次的浏览器记录。确认已备份？": "Matching local roasts to replace: {count}. Have you backed them up?",
   "相同内容已在档案中": "These records are already in your archive.",
-  "当前炉次已有温度，确定要合并并更新同秒数据吗？": "This roast already has temperature readings. Merge and replace readings at matching times?",
+  "当前炉次已有烘豆机数据，确定要合并并更新同秒数据吗？": "This roast already has roaster readings. Merge and replace readings at matching times?",
   "导入失败": "Import failed",
   "请每次拖入一个文件，单文件内可包含多炉": "Drop one file at a time. A file can contain multiple roasts.",
   "已复制 Markdown": "Markdown copied",
@@ -320,6 +324,7 @@ export const EN = {
   "豆种、参数、节点、杯测和单条冲煮记录应为对象": "Bean, roast, events, cupping and individual brew entries must be objects.",
   "烘焙日期应为有效的 YYYY-MM-DD 日期": "Enter a valid roast date in YYYY-MM-DD format.",
   "请按黄点、一爆、二爆、下豆的先后顺序填写时间": "Enter the times in order from yellowing to first crack, second crack and drop.",
+  "请按回温点、黄点、一爆、二爆、下豆的先后顺序填写时间": "Enter the times in order from turning point to yellowing, first crack, second crack and drop.",
   "分": " pts",
   " 个百分点": " pp",
   "杯测总分": "Cupping score",
@@ -337,6 +342,13 @@ export const EN = {
   "烘焙回放仪表": "Roast playback chart",
   "烘焙时间轴，方向键逐秒移动": "Roast timeline. Use the arrow keys to move one second at a time.",
   "实线 BT，虚线 ET": "BT solid, ET dashed",
+  "豆温 ROR": "BT RoR",
+  "BT ROR": "BT RoR",
+  "火力": "Power",
+  "火力 %": "Power %",
+  "实线 BT，虚线 ET · 豆温 ROR": "Solid BT, dashed ET · BT RoR",
+  "实线 BT，虚线 ET · 豆温 ROR · 火力 %": "Solid BT, dashed ET · BT RoR · Power %",
+  "实线 BT，虚线 ET · 紫线火力 %": "Solid BT, dashed ET · Purple Power %",
   "豆色模拟": "Simulated bean color",
   "拖动定位，双击节点放大": "Drag to seek. Double-click a marker to zoom in.",
   "稳定色值": "Smoothed Agtron",

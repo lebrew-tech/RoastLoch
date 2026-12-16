@@ -14,6 +14,9 @@ const positive = value => number(value, 0) || null
 // NEXT-HISTORY-2 把 32767 用作缺测占位，色值有效上限为 300。
 const agtronValue = value => number(value, 0, 300) || null
 
+export const hasRoasterData = s => s.bt != null || s.et != null || s.bt_ror != null || s.power != null
+export const roasterSample = ({ second, bt, et, bt_ror, power }) => ({ second, bt, et, bt_ror, power })
+
 function normalizeSamples(rows, source) {
   const byTime = new Map()
   for (const row of rows) {
@@ -27,6 +30,9 @@ function normalizeSamples(rows, source) {
           : number(row[key])
       point[key] = value ?? point[key] ?? null
     }
+    const btRor = number(row.bt_ror), power = number(row.power, 0, 100)
+    if (btRor != null) point.bt_ror = btRor
+    if (power != null) point.power = power
     byTime.set(second, point)
   }
   return [...byTime.values()].sort((a, b) => a.second - b.second)
@@ -48,6 +54,7 @@ export function normalizeRecord(input) {
     throw Error('豆种、参数、节点、杯测和单条冲煮记录应为对象')
   }
   const source = text(input.source) || '手动录入'
+  const tp = positive(events.tp)
   const date = text(roast.date)
   if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
     new Date(date).toISOString().slice(0, 10) !== date)) throw Error('烘焙日期应为有效的 YYYY-MM-DD 日期')
@@ -78,6 +85,7 @@ export function normalizeRecord(input) {
     },
     samples: normalizeSamples(samples, source),
     events: {
+      ...(tp != null ? { tp } : {}),
       yellow: positive(events.yellow), fc: positive(events.fc),
       sc: positive(events.sc), drop: positive(events.drop)
     },
@@ -161,6 +169,7 @@ export function toMarkdown(record, lang = 'zh') {
   const meta = frontmatter({
     ...fields, sampleCount: samples.length, metrics: m, tags: demo ? ['RoastLoch', 'demo'] : ['RoastLoch']
   })
+  const tp = events.tp == null ? '' : `| ${t(lang, '回温点')} / TP | ${time(events.tp)} |\n`
   const recipes = brews.map(b => '| ' + [b.day, b.method, b.ratio, b.temp, b.tds, b.ey, b.notes].map(mdText).join(' | ') + ' |')
   return `${meta}
 # RoastLoch · ${mdText(bean.name)} · ${mdText(batchNo)}${demo ? ' · ' + t(lang, '演示样本 DEMO') : ''}
@@ -176,7 +185,7 @@ ${mdText(bean.english)} · ${mdText(roast.date)} · ${mdText(roastLevel(lang, ro
 | ${t(lang, '海拔 (m)')} | ${mdText(bean.altitude)} |
 | ${t(lang, '烘豆机 / 入豆温')} | ${mdText(roast.machine)} / ${unit(roast.chargeTemp, ' °C')} |
 | ${t(lang, '生重 / 熟重 / 失重率')} | ${unit(roast.greenWeight, ' g')} / ${unit(roast.roastedWeight, ' g')} / ${percent(m.loss)} |
-| ${t(lang, '黄点 / 一爆 / 二爆 / 下豆')} | ${[events.yellow, events.fc, events.sc, events.drop].map(time).join(' / ')} |
+${tp}| ${t(lang, '黄点 / 一爆 / 二爆 / 下豆')} | ${[events.yellow, events.fc, events.sc, events.drop].map(time).join(' / ')} |
 | ${t(lang, '下豆 Agtron / 发展率 DTR')} | ${mdText(m.dropAgtron)} / ${percent(m.dtr)} |
 | ${t(lang, '数据来源 / 采样数')} | ${mdText(fields.source === '手动录入' ? t(lang, '手动录入') : fields.source)} / ${samples.length} |
 

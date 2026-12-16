@@ -1,6 +1,6 @@
 import { parseRoasts, splitClassicVariation } from './import.mjs'
 import { inferMissing } from './infer.mjs'
-import { normalizeRecord } from './record.mjs'
+import { hasRoasterData, normalizeRecord, roasterSample } from './record.mjs'
 
 export const NEXT_BRIDGE_CHANNEL = 'lebrew-roastsee-next-v1'
 
@@ -13,7 +13,7 @@ export function isAllowedOrigin(origin, currentOrigin) {
 
 const positive = value => Number.isFinite(value) && value > 0 ? value : null
 const color = value => positive(value) && value <= 300 ? value : null
-const eventKeys = ['yellow', 'fc', 'sc', 'drop']
+const eventKeys = ['tp', 'yellow', 'fc', 'sc', 'drop']
 
 function localDate({ date, startedAt, ts }) {
   if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) return date
@@ -42,8 +42,7 @@ function withEdits(record, saved) {
   const index = previous?.note ? lines.lastIndexOf(previous.note) : -1
   if (index >= 0) lines.splice(index, 1)
   const keep = (key, value) => previous?.[key] === value ? null : value
-  const temperatures = (saved.samples ?? []).filter(s => s.bt != null || s.et != null)
-    .map(({ second, bt, et }) => ({ second, bt, et }))
+  const temperatures = (saved.samples ?? []).filter(hasRoasterData).map(roasterSample)
   return {
     ...record, bean: saved.bean, cupping: { ...saved.cupping, notes: lines.join('\n') }, brews: saved.brews,
     batchNo: !saved.batchNo || saved.batchNo === saved.id ? record.batchNo : saved.batchNo,
@@ -127,7 +126,7 @@ export function applyBridgeMessage(sessionMap, msg, existingRecords = []) {
   const saved = existingRecords.find(r => ids.includes(r.id))
   // 重载时增量帧可能比握手快照先到，不能用单帧替换已保存的曲线。
   if (!previous && saved?.samples && type !== 'snapshot') {
-    state.samples = saved.samples.filter(s => (s.bt == null && s.et == null) ||
+    state.samples = saved.samples.filter(s => !hasRoasterData(s) ||
       s.agtron != null || s.ror != null || s.crack != null)
   }
   if (type === 'start') state.roasting = true

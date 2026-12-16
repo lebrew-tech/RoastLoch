@@ -120,6 +120,16 @@ test('保留部分填写的手工信息，迟到的黄点触发帧不覆盖已�
   assert.equal(r.events.yellow, 178)
 })
 
+test('NEXT 重传保留手填回温点和叠加的烘豆机轨道，色值仍取新快照', () => {
+  const saved = buildBridgeRecord({ ...envelope, events: { tp: 60 }, samples: [
+    { second: 60, agtron: 99, bt: 85, bt_ror: 0 }, { second: 61, power: 0 }
+  ] })
+  const snapshot = message('snapshot', { samples: [{ second: 60, agtron: 98 }], roasting: true })
+  const { record } = applyBridgeMessage(new Map(), snapshot, [saved])
+  assert.equal(record.events.tp, 60)
+  assert.deepEqual(record.samples, [{ ...saved.samples[0], agtron: 98 }, saved.samples[1]])
+})
+
 test('经典波动量达到 85% 时归回波动轨，深烘色值与原始样本保留', () => {
   const samples = Array.from({ length: 20 }, (_, second) =>
     ({ second, agtron: 105, stable_agtron: second < 3 ? 100 : second % 2 ? -0.5 : 30 }))

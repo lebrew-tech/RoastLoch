@@ -19,7 +19,8 @@ export function compareRows(a, b, lang = getLang()) {
   const m = [a,b].map(metrics)
   const points = t(lang, '分')
   return [
-    ...Object.entries(markerLabels(lang)).map(([key, label]) => [label, a.events[key], b.events[key], 's']),
+    ...Object.entries(markerLabels(lang, a.events.tp != null || b.events.tp != null))
+      .map(([key, label]) => [label, a.events[key], b.events[key], 's']),
     [t(lang, '下豆 Agtron'), m[0].dropAgtron, m[1].dropAgtron, ''],
     [t(lang, '发展率 DTR'), m[0].dtr, m[1].dtr, '%'],
     [t(lang, '失重率'), m[0].loss, m[1].loss, '%'],

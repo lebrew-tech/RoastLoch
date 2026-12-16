@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, w
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beanColor, metrics, normalizeRecord, toMarkdown } from '../shared/record.mjs'
+import { checkEvents } from '../shared/almanac.mjs'
 import { extractPacketMilestones, inferMissing } from '../shared/infer.mjs'
 
 test('规范化保留有效零值，合并同秒多仪器采样，缺测留空', () => {
@@ -35,6 +36,36 @@ test('规范化保留有效零值，合并同秒多仪器采样，缺测留空',
   assert.equal(r.demo, false)
   assert.deepEqual(normalizeRecord(r), r)
   assert.notEqual(normalizeRecord({}).id, r.id)
+})
+
+test('豆温 ROR 与火力按秒合并，越界和缺测不覆盖有效值，也不增加空键', () => {
+  const r = normalizeRecord({ samples: [
+    { second: 0, bt_ror: '-12.5', power: '100' }, { second: 0, agtron: 100, power: 101 },
+    { second: 1, bt_ror: 0 }, { second: 1, power: 0 },
+    { second: 2, bt_ror: 'NaN', power: -1 }
+  ] })
+  const [a, b, c] = r.samples
+  assert.deepEqual([a.bt_ror, a.power, a.agtron], [-12.5, 100, 100])
+  assert.deepEqual([b.bt_ror, b.power], [0, 0])
+  assert.ok(!('bt_ror' in c) && !('power' in c))
+  assert.deepEqual(normalizeRecord(r), r)
+})
+
+test('回温点仅保留正数，按语言导出并排在所有已填节点前', () => {
+  const r = normalizeRecord({ events: { tp: '62', yellow: 200 } })
+  assert.equal(r.events.tp, 62)
+  assert.doesNotThrow(() => checkEvents(r.events))
+  assert.match(toMarkdown(r), /\| 回温点 \/ TP \| 01:02 \|\n\| 黄点/)
+  assert.match(toMarkdown(r, 'en'), /\| Turning point \/ TP \| 01:02 \|\n\| Yellow/)
+  for (const tp of [null, '', 0, -1, 'NaN']) {
+    const old = normalizeRecord({ events: { tp } })
+    assert.deepEqual(old.events, { yellow: null, fc: null, sc: null, drop: null })
+    assert.doesNotMatch(toMarkdown(old), /回温点/)
+  }
+  for (const key of ['yellow', 'fc', 'sc', 'drop']) {
+    assert.throws(() => checkEvents({ tp: 61, [key]: 60 }), /回温点.*先后顺序/)
+    assert.throws(() => checkEvents({ tp: 60, [key]: 60 }, 'en'), /in order/)
+  }
 })
 
 test('阻止危险文件名、异常日期和版本覆盖', () => {

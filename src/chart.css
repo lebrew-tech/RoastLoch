@@ -2,7 +2,7 @@
   container-type: inline-size;
   position: relative;
   min-width: 0;
-  height: clamp(320px, 40dvh, 400px);
+  min-height: clamp(320px, 40dvh, 400px);
   box-sizing: border-box;
   display: grid;
   grid-template-rows: auto 1fr auto;
@@ -11,7 +11,7 @@
   background: var(--panel);
   font-variant-numeric: tabular-nums;
 }
-.inner #instrument .roast-meter { height: clamp(360px, 48dvh, 470px) }
+.inner #instrument .roast-meter { min-height: clamp(360px, 48dvh, 470px) }
 .meter-reads {
   position: relative;
   display: grid;
@@ -22,9 +22,10 @@
 }
 .meter-read { --ink: var(--text) }
 .meter-read + .meter-read { border-left: 1px solid var(--rule); padding-left: clamp(8px, 2cqw, 18px) }
-.meter-read:nth-child(2) { --ink: var(--copper) }
-.meter-read:nth-child(3) { --ink: var(--teal) }
-.meter-read:nth-child(4) { --ink: var(--muted) }
+.meter-read[data-key=agtron] { --ink: var(--copper) }
+.meter-read:is([data-key=ror], [data-key=bt_ror]) { --ink: var(--teal) }
+.meter-read:is([data-key=crack], [data-key=et]) { --ink: var(--muted) }
+.meter-read[data-key=power] { --ink: #7B4EA3 }
 .meter-title {
   display: flex;
   align-items: center;
@@ -53,15 +54,16 @@
 .meter-dual .meter-value { color: var(--copper) }
 .meter-dual .meter-value + .meter-value { color: var(--teal); margin-top: .2em }
 .meter-dual .meter-title svg { stroke: var(--muted) }
-.meter-reads:has(> :nth-child(3):last-child) .meter-read:not(:first-child) { --ink: var(--text) }
 .plot {
   position: relative;
   overflow: clip;
   user-select: none;
   touch-action: pan-y;
   cursor: crosshair;
-  min-height: 0;
+  min-height: 222px;
 }
+.roast-meter:has([data-track][aria-pressed=true]) .plot { min-height: 300px }
+.roast-meter:has([data-track=temp][aria-pressed=true]):has([data-track=power][aria-pressed=true]) .plot { min-height: 380px }
 .plot canvas, .meter-marks, .meter-cursor {
   position: absolute;
   inset: 0;
@@ -152,7 +154,7 @@
 #jump { gap: 4px; font-size: 12px; min-height: 28px }
 #jump::before { content: ""; height: 14px; border-left: 1px solid var(--rule); margin-right: 6px }
 #jump svg { width: 14px; height: 14px }
-.meter-tip, .meter-stable { white-space: nowrap }
+.meter-stable { white-space: nowrap }
 .meter-dual .meter-tip { margin-right: auto }
 .meter-stable::before {
   content: "";
@@ -175,6 +177,8 @@
   .meter-controls:has([data-track]:not([hidden]), .meter-reset:not([hidden])) .meter-tip { display: none }
 }
 @container (max-width: 490px) {
+  .meter-reads { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px }
+  .meter-read:nth-child(odd) { border-left: 0; padding-left: 0 }
   .meter-controls { gap: 0 8px; font-size: 11px }
   .meter-title { letter-spacing: 0; gap: 4px }
   .meter-events button { font-size: 11px; padding-inline: 0 }

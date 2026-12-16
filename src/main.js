@@ -5,7 +5,8 @@ import '@fontsource/newsreader/latin-500-italic.css'
 import '@fontsource/newsreader/latin-500.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
-import { normalizeRecord, metrics, toMarkdown } from '../shared/record.mjs'
+import './chart.css'
+import { hasRoasterData, normalizeRecord, metrics, toMarkdown } from '../shared/record.mjs'
 import { parseRoasts, overlayArtisan } from '../shared/import.mjs'
 import { mountChart, sampleAt, ribbon, drawMini } from './chart.js'
 import { advance, clock, sourceLabel, searchRecords } from './almanac.js'
@@ -276,7 +277,7 @@ function drawRow(canvas,r) {
     drawMini(canvas,r)
   }
   if (r.id === next.status.active) {
-    canvas.closest('button').querySelector('.issue-no b').innerHTML = rowColor(r.samples.at(-1)?.agtron)
+    canvas.closest('button').querySelector('.issue-no b').innerHTML = rowColor(r.samples.at(-1)?.agtron,r)
   }
 }
 
@@ -587,7 +588,7 @@ function setupImport() {
         await persist(github.prepareImport(changes),'data')
       }
       if (artisan) $('#overlay').onclick = async () => {
-        if (current.samples.some(s=>s.bt!=null||s.et!=null) && !confirm(tr('当前炉次已有温度，确定要合并并更新同秒数据吗？'))) return
+        if (current.samples.some(hasRoasterData) && !confirm(tr('当前炉次已有烘豆机数据，确定要合并并更新同秒数据吗？'))) return
         try { await persist([overlayArtisan(current,list[0])],'data') }
         catch (error) { notify(errorText(error.message)) }
       }

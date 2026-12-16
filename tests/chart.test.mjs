@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { beanColor, normalizeRecord } from '../shared/record.mjs'
+import { drawMini, drawTracks } from '../src/chart.js'
 import {
   placeLabels, ribbon, sampleAt, scaleFor, series, timeDomain, timeTicks, trackBands, zoomDomain
 } from '../src/telemetry.js'
@@ -14,6 +15,51 @@ const fixture = normalizeRecord({ samples: [
   { second: 4, agtron: 84 },
   { second: 10, agtron: 60 }
 ] })
+
+const roaster = normalizeRecord({ samples: [
+  { second: 0, bt: 180, et: 190, bt_ror: -5, power: 75 },
+  { second: 1, bt: 160, et: 180, bt_ror: 3, power: 0 },
+  { second: 2, bt: 170, et: 182, bt_ror: 7, power: 60 },
+  { second: 8, bt: 188, et: 195, bt_ror: 1, power: 20 },
+] })
+
+test('BT / ET 线性插值，豆温 ROR 与火力阶梯保持，缺测区不外推', () => {
+  const p = sampleAt(roaster, .5)
+  assert.deepEqual([p.bt, p.et, p.bt_ror, p.power], [170, 185, -5, 75])
+  assert.equal(sampleAt(roaster, 1.5).power, 0)
+  assert.equal(sampleAt(roaster, 4).power, null)
+  assert.equal(sampleAt(roaster, 4).bt_ror, null)
+  assert.equal(scaleFor([{ bt_ror: 5 }], ['bt_ror'], 3).min, 0)
+  assert.equal(scaleFor([{ bt_ror: -5 }], ['bt_ror'], 3).max, 0)
+  assert.deepEqual(scaleFor([{ power: 0 }], ['power'], 2).ticks, [0, 25, 50, 75, 100])
+  assert.equal(scaleFor(fixture.samples, ['power'], 2), null)
+})
+
+test('缩略图回落到 BT，多轨画布绘制虚线 ET、豆温 ROR 和不跨缺口的阶梯火力填充', () => {
+  const lines = [], fills = []
+  const ctx = {
+    scale() {}, save() {}, restore() {}, rect() {}, clip() {}, fillText() {},
+    setLineDash(dash) { this.dash = dash },
+    beginPath() { this.points = [] },
+    moveTo(x, y) { this.points.push([x, y]) },
+    lineTo(x, y) { this.points.push([x, y]) },
+    stroke() { lines.push({ color:this.strokeStyle, dash:this.dash, points:this.points }) },
+    fillRect(...rect) { fills.push([this.fillStyle, ...rect]) }
+  }
+  drawMini({ clientWidth: 240, clientHeight: 22, getContext: () => ctx }, roaster)
+  assert.equal(lines[0].color, '#B85A26')
+  assert.ok(lines[0].points[0][1] < lines[0].points[2][1])
+  const x = t => 40 + 30 * t
+  const layout = { left:40, right:280, top:34, bottom:300, x, offsets:[0], domain:{start:0, end:8} }
+  const maps = drawTracks(ctx, roaster.samples, [series(roaster)], layout, { artisan:true, btRor:true, power:true })
+  assert.deepEqual(Object.keys(maps), ['bt', 'bt_ror', 'power'])
+  assert.deepEqual(lines.find(l => l.color === '#6D7772').dash, [4, 4])
+  assert.ok(lines.some(l => l.color === '#2A6F68' && l.points[0][1] === maps.bt_ror(-5)))
+  const power = lines.find(l => l.color === '#7B4EA3')
+  assert.deepEqual(power.points.slice(2, 4), [[x(1), maps.power(75)], [x(1), maps.power(0)]])
+  assert.deepEqual(fills[0], ['rgba(123,78,163,0.08)', x(0), maps.power(75), 30, maps.power(0) - maps.power(75)])
+  assert.ok(fills.every(([, left,, width]) => left + width <= x(2)))
+})
 
 test('插值保持独立采样率，ROR 和音频只作阶梯保持', () => {
   const s = sampleAt(fixture, .5)
@@ -87,6 +133,11 @@ test('相邻二爆与下豆标签在窄屏中避让且不越界', () => {
 
 test('紧凑图表保留温度和波动轨，每轨有正的绘图区，不侵入时间轴', () => {
   assert.deepEqual(trackBands({artisan:true, temp:true}, 34, 180).map(t=>t.key), ['bt'])
+  assert.deepEqual(trackBands({artisan:true, btRor:true, power:true}, 34, 180).map(t=>t.divisions), [4, 3, 2])
+  assert.deepEqual(trackBands({artisan:true, power:true}, 34, 180).map(t=>t.key), ['bt', 'power'])
+  assert.deepEqual(trackBands({btRor:true, power:true}, 34, 180).map(t=>t.key), ['agtron', 'ror', 'crack', 'power'])
+  assert.deepEqual(trackBands({temp:true, btRor:true, power:true, variation:true}, 34, 180).map(t=>t.key),
+    ['agtron', 'ror', 'crack', 'bt', 'bt_ror', 'power', 'agtron_variation'])
   for (const bottom of [105, 146, 200, 288]) {
     const bands = trackBands({temp:true, variation:true}, 34, bottom)
     assert.deepEqual(bands.map(t=>t.key), ['agtron', 'ror', 'crack', 'bt', 'agtron_variation'])

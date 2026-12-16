@@ -62,6 +62,10 @@ test('六维键、阶段、节点、表头和错误随语言变化，切换后�
   assert.deepEqual(phaseLabels('en'),['Drying','Maillard','Development'])
   assert.deepEqual(markerLabels('zh'),{ yellow:'黄点', fc:'一爆', sc:'二爆', drop:'下豆' })
   assert.deepEqual(markerLabels('en'),{ yellow:'Yellow', fc:'FC', sc:'SC', drop:'Drop' })
+  assert.equal(markerLabels('zh', true).tp, '回温')
+  assert.equal(markerLabels('en', true).tp, 'TP')
+  assert.equal(t('en', 'BT ROR'), 'BT RoR')
+  assert.equal(t('en', '实线 BT，虚线 ET · 豆温 ROR · 火力 %'), 'Solid BT, dashed ET · BT RoR · Power %')
   const r = normalizeRecord({ bean:{name:'手写豆名'}, roast:{level:'浅烘'}, events:{yellow:210,fc:340,drop:408},
     cupping:{notes:'手写笔记',ratings:{香气:8}}, brews:[{method:'V60',day:2,notes:'冲煮笔记'}] })
   const before = structuredClone(r)
@@ -82,6 +86,7 @@ test('六维键、阶段、节点、表头和错误随语言变化，切换后�
   assert.match(data,/AI \/ MCP Integration/)
   assert.match(data,/Contents: Read and write/)
   assert.match(editForm(r),/name="ratings.香气"/)
+  assert.match(editForm(r),/Turning point \(s\)/)
   const md = toMarkdown(r,'en')
   assert.equal(md.split('\n---\n')[0],toMarkdown(r).split('\n---\n')[0])
   assert.match(md,/## Roast profile/)

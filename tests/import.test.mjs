@@ -112,10 +112,37 @@ test('Artisan 原生制表符 CSV 依据 CHARGE 校时，华氏转摄氏，过�
   ].join('\n'))
   assert.equal(r.source, 'Artisan')
   assert.equal(r.roast.date, '2026-12-15')
-  assert.deepEqual(r.events, { yellow: 200, fc: 330, sc: null, drop: 410 })
+  assert.deepEqual(r.events, { tp: 25, yellow: 200, fc: 330, sc: null, drop: 410 })
   assert.deepEqual(r.samples.map(s => [s.second, s.bt, s.et, s.agtron]), [
     [0, 200, 220, null], [200, null, 200, null], [410, 210, 230, null],
   ])
+})
+
+test('Artisan 的回温标记、豆温变化率与火力可叠加，华氏温差仅换算比例', () => {
+  const [artisan] = parseRoasts('Time;BT (°F);BT RoR;火力;Event\n0;392;-18;75,5;CHARGE\n45;194;0;0;回温')
+  const [next] = parseRoasts('second,agtron,ror\n0,110,-2\n45,90,0')
+  const r = overlayArtisan(next, artisan)
+  assert.equal(r.events.tp, 45)
+  assert.deepEqual(r.samples.map(s => [s.bt, s.bt_ror, s.power, s.ror]), [[200, -10, 75.5, -2], [90, 0, 0, 0]])
+})
+
+test('纯温度和混合 CSV 识别回温时间或标记列、BT ROR 与火力别名', () => {
+  const [pure] = parseRoasts('second,bt,bt_ror,power,tp\n0,200,-1,100,00:30\n30,98,0,101,')
+  assert.equal(pure.events.tp, 30)
+  assert.equal(pure.samples[0].bt_ror, -1)
+  assert.equal(pure.samples[0].power, 100)
+  assert.ok(!('power' in pure.samples[1]))
+  const [mixed] = parseRoasts('second,agtron,bt,bt_ror,gas,回温\n0,105,200,-5,70,0\n35,90,99,0,0,1')
+  assert.equal(mixed.events.tp, 35)
+  assert.deepEqual(mixed.samples.map(s => [s.bt_ror, s.power]), [[-5, 70], [0, 0]])
+})
+
+test('纯温度 JSON 表格读取回温节点，明确的时钟值优先于行标记', () => {
+  const [r] = parseRoasts(JSON.stringify({ columns: ['time_s', 'bt', 'tp'],
+    nodes: [{ key: 'tp', time_s: 32 }], samples: [[0, 200, 0], [35, 98, 1]] }))
+  assert.equal(r.events.tp, 32)
+  const [clock] = parseRoasts('second,bt,tp\n35,98,00:01')
+  assert.equal(clock.events.tp, 1)
 })
 
 test('Artisan 叠加仅补缺失事件，异步点保留原始时刻，同秒合并且不改变输入', () => {

@@ -83,7 +83,9 @@ export function roastProfile(r) {
   const {bean:b,roast:p,events:e} = r
   const table = [
     [tr('产地'), value(b.origin)], [tr('庄园'), value(b.estate)], [tr('品种'), value(b.variety)], [tr('处理法'), value(b.process)],
-    [tr('海拔'), value(b.altitude,' m')], [tr('烘豆机'), value(p.machine)], [tr('入豆温'), value(p.chargeTemp,' °C')], [tr('二爆'), e.sc == null ? missing() : time(e.sc)]
+    [tr('海拔'), value(b.altitude,' m')], [tr('烘豆机'), value(p.machine)], [tr('入豆温'), value(p.chargeTemp,' °C')],
+    ...(e.tp != null ? [[tr('回温点'), time(e.tp)]] : []),
+    [tr('二爆'), e.sc == null ? missing() : time(e.sc)]
   ]
   const stages = phases(e)
   return `<dl>${table.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -127,8 +129,10 @@ function detailPage(r) {
   </div>`
 }
 
-export function rowColor(agtron) {
-  return agtron == null ? missing() : `<i style="background:${beanColor(agtron)}"></i>${num(agtron)} Agtron`
+export function rowColor(agtron, r) {
+  if (agtron != null) return `<i style="background:${beanColor(agtron)}"></i>${num(agtron)} Agtron`
+  const lastBT = r?.samples.findLast(p => p.bt != null && (r.events.drop == null || p.second <= r.events.drop))
+  return num(lastBT?.bt, '°C BT')
 }
 
 export function corridorPage(list, current, active) {
@@ -140,7 +144,7 @@ export function corridorPage(list, current, active) {
     return `<div class="archive-row ${r===current?'current':''}">
       <button data-select="${r.id}" aria-current="${r===current}">
         <span class="issue-no"><span>${value(r.roast.date)} · ${esc(r.batchNo)}</span>
-          <b>${rowColor(agtron)}</b></span>
+          <b>${rowColor(agtron,r)}</b></span>
         <span class="archive-name">${esc(r.bean.name)}</span>
         <span class="summary">${weights} · ${num(m.loss,'%')} · DTR ${num(m.dtr,'%')} · ${live?tr('实时'):value(roastLevel(getLang(),level))}</span>
         <span class="fingerprint"><canvas aria-hidden="true"></canvas><i></i></span>

@@ -38,6 +38,7 @@ export function editForm(r) {
       ${number('roast.chargeTemp',tr('入豆温 (°C)'),p.chargeTemp)}
       ${number('roast.greenWeight',tr('生重 (g)'),p.greenWeight,'min="0.001"')}
       ${number('roast.roastedWeight',tr('熟重 (g)'),p.roastedWeight,'min="0.001"')}
+      ${number('events.tp',tr('回温 (秒)'),e.tp,'min="0.001"')}
       ${number('events.yellow',tr('黄点 (秒)'),e.yellow,'min="0.001"')}
       ${number('events.fc',tr('一爆 (秒)'),e.fc,'min="0.001"')}
       ${number('events.sc',tr('二爆 (秒)'),e.sc,'min="0.001"')}

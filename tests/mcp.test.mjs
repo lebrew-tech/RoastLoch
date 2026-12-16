@@ -169,6 +169,37 @@ test('MCP 曲线分析排除下豆后空仓帧，推断缺失一爆不写回档�
   assert.deepEqual(read(missing.id), missing)
 })
 
+test('MCP 编辑回温点，详情与分析按烘焙阶段汇总实测温度、豆温升速与火力', async t => {
+  const roast = normalizeRecord({ ...a, samples: [
+    { second: 0, bt: 190, et: 205, bt_ror: -12, power: 70 },
+    { second: 80, bt: 94, bt_ror: 0, power: 80 },
+    { second: 240, bt: 150, bt_ror: 16, power: 60 },
+    { second: 480, bt: 185, et: 220, power: 30 },
+    { second: 600, bt: 197, bt_ror: 5, power: 0 },
+    { second: 601, bt: 10, et: 20, bt_ror: -50, power: 100 }
+  ] })
+  const { handle, read } = archive(t, [roast, b])
+  const id = roast.id
+  await call(handle, 'update_roast_profile', { id, events: { tp: 80 } })
+  const detail = await call(handle, 'get_roast', { id })
+  const analysis = await call(handle, 'analyze_roast', { id })
+  assert.equal(detail.events.tp, 80)
+  assert.equal(analysis.tp, 80)
+  assert.deepEqual(detail.eventSamples.tp, roast.samples[1])
+  for (const result of [detail, analysis]) {
+    assert.deepEqual(result.bt, { start: 190, min: 94, max: 197, end: 197 })
+    assert.deepEqual(result.et, { start: 205, min: 205, max: 220, end: 220 })
+    assert.deepEqual(result.bt_ror, { start: -12, min: -12, max: 16, end: 5 })
+    assert.deepEqual(result.power, { start: 70, min: 0, max: 80, end: 0 })
+    assert.equal(result.phases[0].bt.end, 150)
+    assert.equal(result.phases[2].power.max, 30)
+  }
+  const compared = await call(handle, 'compare_roasts', { idA: b.id, idB: id })
+  assert.equal(compared.delta.events.tp, null)
+  assert.ok(!('power' in compared.a))
+  assert.deepEqual(read(id).samples, roast.samples)
+})
+
 test('MCP 按累计爆裂密度选窗口，较短的密集爆裂优先于长时间零星爆裂', async t => {
   const density = { ...a, roast: { ...a.roast, audioUnit: 'density' },
     samples: a.samples.map(({ second }) => ({ second,
@@ -239,7 +270,8 @@ test('MCP 本地默认只读，拒绝无效类型、越界值、额外字段、�
     ['update_roast_notes', [{}, { score: -1 }, { score: 101 }, { score: '98' }, { ratings: { body: 11 } },
       { ratings: { nose: 7 } }, { flavors: ['胡椒', 0] }, { notes: 'edit', notesMode: 'erase' }, { samples: [] }]],
     ['add_brew_log', [{ day: -1, method: 'V60' }, { day: 5, method: ' ' }, { day: 1, method: 'V60', ey: 120 }]],
-    ['update_roast_profile', [{ events: { yellow: 480 } }, { events: { drop: 0 } }, { roast: { greenWeight: -1 } },
+    ['update_roast_profile', [{ events: { tp: 0 } }, { events: { tp: 240 } }, { events: { tp: '80' } },
+      { events: { yellow: 480 } }, { events: { drop: 0 } }, { roast: { greenWeight: -1 } },
       { roast: { dropAgtron: 301 } }, { roast: { date: '2026-02-29' } }, { bean: { unknown: 1 } }]]
   ]) {
     for (const input of inputs) await call(handle, name, name.startsWith('update') || name === 'add_brew_log'

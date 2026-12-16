@@ -1,7 +1,8 @@
 import { beanColor, metrics } from '../shared/record.mjs'
 
 const channels = ['agtron', 'stable_agtron', 'ror', 'crack', 'agtron_variation']
-const temperatures = ['bt', 'et']
+const temperatures = ['bt', 'et', 'bt_ror', 'power']
+export const stepped = new Set(['ror', 'crack', 'bt_ror', 'power'])
 const cache = new WeakMap()
 
 // Artisan 和 NEXT 的时钟可交错。仅另一台仪器采样的行不构成本轨缺口。
@@ -59,7 +60,7 @@ export function sampleAt(record, second) {
       if (a?.[key] == null) continue
       if (a.second === second) value[key] = a[key]
       else if (b?.[key] != null && links[lo - 1]) {
-        value[key] = key === 'ror' || key === 'crack' ? a[key]
+        value[key] = stepped.has(key) ? a[key]
           : a[key] + (b[key] - a[key]) * (second - a.second) / (b.second - a.second)
       }
     }
@@ -117,7 +118,8 @@ export function scaleFor(rows, keys, count) {
     max = Math.max(max, s[k])
   }
   if (min === Infinity) return null
-  if (keys[0] === 'ror' || keys[0] === 'crack') {
+  if (keys[0] === 'power') return { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] }
+  if (keys[0] === 'ror' || keys[0] === 'bt_ror' || keys[0] === 'crack') {
     min = Math.min(0, min)
     max = Math.max(0, max)
   }
@@ -135,10 +137,13 @@ export function scaleFor(rows, keys, count) {
 }
 
 // 多轨并排回放时，先给每轨留出读数空间，再按权重分配剩余高度。
-export function trackBands({ artisan, temp, variation }, top, bottom) {
-  const tracks = artisan ? [['bt', 100, 5]] : [['agtron', 62, 5], ['ror', 22, 3], ['crack', 16, 2]]
+export function trackBands({ artisan, temp, btRor, power, variation }, top, bottom) {
+  const tracks = artisan ? [btRor || power ? ['bt', 52, 4] : ['bt', 100, 5]]
+    : [['agtron', 62, 5], ['ror', 22, 3], ['crack', 16, 2]]
   if (temp && !artisan) tracks.push(['bt', 28, 2])
-  if (variation) tracks.push(['agtron_variation', 20, 2])
+  if (btRor && (artisan || temp)) tracks.push(['bt_ror', 26, 3])
+  if (power) tracks.push(['power', 22, 2])
+  if (variation && !artisan) tracks.push(['agtron_variation', 20, 2])
   const gap = Math.min(4, (bottom - top) / (4 * tracks.length))
   const usable = bottom - top - gap * (tracks.length - 1)
   const base = Math.min(12, usable / tracks.length)

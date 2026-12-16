@@ -1,5 +1,5 @@
 import Papa from 'papaparse'
-import { normalizeRecord } from './record.mjs'
+import { normalizeRecord, roasterSample } from './record.mjs'
 
 const key = name => String(name ?? '').toLowerCase().replace(/[\s_.-]/g, '')
 const value = input => {
@@ -20,6 +20,7 @@ function seconds(input) {
 }
 
 const eventNames = new Map([
+  ['tp', 'tp'], ['tptime', 'tp'], ['turningpoint', 'tp'], ['回温', 'tp'], ['回温点', 'tp'],
   ['yellow', 'yellow'], ['ytime', 'yellow'], ['黄点', 'yellow'], ['drye', 'yellow'], ['dryend', 'yellow'],
   ['fc', 'fc'], ['fctime', 'fc'], ['fcs', 'fc'], ['一爆', 'fc'], ['firstcrack', 'fc'],
   ['sc', 'sc'], ['sctime', 'sc'], ['scs', 'sc'], ['二爆', 'sc'], ['secondcrack', 'sc'],
@@ -34,6 +35,23 @@ function readNodes(nodes) {
     if (event && time > 0) events[event] = time
   }
   return events
+}
+
+function tableTP(row, second) {
+  const input = row.tp ?? row.回温 ?? row.回温点
+  if (input == null && !row.event) return null
+  // 采样行里的 1 是节点标记，00:01 则明确表示第 1 秒。
+  if (second > 0 && (value(input) === 1 || eventNames.get(key(row.event || input)) === 'tp')) return second
+  const time = seconds(input)
+  return time > 0 ? time : null
+}
+
+function roasterChannels(row, fahrenheit = false) {
+  const rate = value(row.btror ?? row.豆温ror)
+  return {
+    bt_ror: fahrenheit && rate != null ? rate * 5 / 9 : rate,
+    power: value(row.power ?? row.火力 ?? row.gas),
+  }
 }
 
 function readTable(text) {
@@ -66,9 +84,10 @@ function readRows({ columns, samples, records }) {
   })
 }
 
-function artisan(rows, meta, filename) {
+function artisan(rows, doc, filename) {
+  const meta = doc.meta ?? {}
   const stamp = row => seconds(row.time1 ?? row.time ?? row.times ?? row.second ?? row.seconds ?? row.t ?? row.时间)
-  const events = {}
+  const events = readNodes(doc.nodes ?? doc.events)
   const charge = rows.find(row => key(row.event) === 'charge')
   const start = seconds(meta.charge) ?? (charge && stamp(charge)) ?? 0
   for (const [event, time] of Object.entries(readNodes(meta))) {
@@ -90,7 +109,9 @@ function artisan(rows, meta, filename) {
     if (second < 0) continue
     const event = eventNames.get(key(row.event))
     if (event && second > 0) events[event] = second
-    samples.push({ second, bt: temp(row[bt], bt), et: temp(row[et], et), agtron: value(row.agtron) })
+    events.tp ??= tableTP(row, second)
+    samples.push({ second, bt: temp(row[bt], bt), et: temp(row[et], et), agtron: value(row.agtron),
+      ...roasterChannels(row, /f|℉/i.test(meta.unit || bt)) })
   }
   const roast = { date: meta.date?.replace(/^(\d\d)\.(\d\d)\.(\d{4})$/, '$3-$2-$1') }
   const data = samples.filter(s => !events.drop || s.second <= events.drop)
@@ -126,6 +147,7 @@ function telemetry(rows, doc, filename, batchNo) {
     const second = seconds('times' in row ? row.times : row.second ?? row.seconds ?? row.t ?? row.time ?? row.时间)
     if (second == null || second < 0) throw Error('采样时间必须是非负秒数')
     if (history && second > (events.drop ?? doc.durationSeconds)) continue
+    events.tp ??= tableTP(row, second)
     if (!events.yellow && second > 0 && value(row.yellowflag) === 1) events.yellow = second
     const agtron = value(row.curveagtron ?? row.agtron)
     const crack = value(row.crackdensitypersapprox ?? row.audiolevel ?? row.crack ?? row.voice)
@@ -133,7 +155,7 @@ function telemetry(rows, doc, filename, batchNo) {
       second, agtron: agtron === 32767 ? null : agtron,
       stable_agtron: value(row.stableagtron), agtron_variation: value(row.agtronvariation),
       ror: value(row.agtronror ?? row.ror), crack: crack === 32767 ? null : crack,
-      bt: value(row.bt), et: value(row.et),
+      bt: value(row.bt), et: value(row.et), ...roasterChannels(row),
     })
   }
   if ('curveagtron' in first && !('agtronvariation' in first)) splitClassicVariation(samples)
@@ -161,7 +183,7 @@ export function parseRoasts(text, filename = '') {
   const rows = readRows(doc)
   const first = rows[0]
   if ('time1' in first || !('curveagtron' in first || 'agtron' in first)) {
-    return [artisan(rows, doc.meta ?? {}, name)]
+    return [artisan(rows, doc, name)]
   }
   // 1.2.3 同步设备前 ID 留空，炉次计数仍有效。只在计数对应唯一 ID 时并回同炉。
   const ids = new Map()
@@ -185,7 +207,7 @@ export function overlayArtisan(record, artisanRecord) {
   for (const [key, time] of Object.entries(artisanRecord.events)) events[key] ??= time
   const temperatures = artisanRecord.samples
     .filter(s => events.drop == null || s.second <= events.drop)
-    .map(({ second, bt, et }) => ({ second, bt, et }))
+    .map(roasterSample)
   if (!temperatures.some(s => s.bt != null || s.et != null)) throw Error('烘焙时段内没有温度数据')
   return normalizeRecord({ ...record, events, samples: [...record.samples, ...temperatures], updatedAt: new Date().toISOString() })
 }
