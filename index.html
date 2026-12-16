@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#f7f8f7">
+    <link rel="icon" href="./mark.svg" type="image/svg+xml">
+    <title>RoastLab. 咖啡烘焙记录本</title>
+  </head>
+  <body>
+    <header>
+      <button type="button" class="logo" data-view="cover" aria-label="RoastLab 记录本">RoastLab<b>.</b><small>ROASTSEE NEXT</small></button>
+      <nav aria-label="主导航">
+        <button data-view="cover">记录本</button>
+        <button data-view="compare">双炉对比</button>
+        <button data-view="data">连接与导入</button>
+      </nav>
+      <div class="header-actions">
+        <button type="button" id="next-link">NEXT 待连接</button>
+        <button type="button" id="cloud-sync" hidden>云同步</button>
+        <button class="outline" data-action="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>新建</button>
+      </div>
+    </header>
+    <main id="main" tabindex="-1"><p>正在打开烘焙记录本…</p></main>
+    <dialog id="drawer" aria-labelledby="drawer-title"></dialog>
+    <div id="status" role="status"></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

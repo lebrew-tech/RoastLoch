@@ -1,0 +1,19 @@
+RoastLab
+Copyright (c) 2026 LeBrew
+
+This product includes software developed at LeBrew (https://lebrewtech.com).
+
+RoastLab uses these third-party libraries and fonts under their own licenses.
+
+  GSAP (GreenSock) — Standard "no charge" license
+  https://gsap.com/standard-license
+
+  Papa Parse — Copyright (c) 2015 Matthew Holt, MIT License
+  https://www.papaparse.com/
+
+  Fontsource packages for Noto Serif SC (Google), Newsreader (The Newsreader
+  Project Authors) and IBM Plex Mono (IBM Corp.) — SIL Open Font License 1.1
+  https://fontsource.org/ and https://openfontlicense.org/
+
+RoastLab can import temperature data exported by Artisan
+(https://artisan-scope.org/). No Artisan source code is used in this project.

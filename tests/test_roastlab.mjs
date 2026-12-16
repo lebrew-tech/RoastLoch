@@ -1,0 +1,6 @@
+import './import.test.mjs'
+import './record.test.mjs'
+import './chart.test.mjs'
+import './almanac.test.mjs'
+import './next-bridge.test.mjs'
+import './github-sync.test.mjs'

@@ -1,0 +1,187 @@
+.roast-meter {
+  container-type: inline-size;
+  position: relative;
+  min-width: 0;
+  height: clamp(320px, 40dvh, 400px);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  background: var(--panel);
+  font-variant-numeric: tabular-nums;
+}
+.inner #instrument .roast-meter { height: clamp(360px, 48dvh, 470px) }
+.meter-reads {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0,1fr);
+  border-bottom: 1px solid var(--rule);
+  padding: 8px 12px;
+}
+.meter-read { --ink: var(--text) }
+.meter-read + .meter-read { border-left: 1px solid var(--rule); padding-left: clamp(8px, 2cqw, 18px) }
+.meter-read:nth-child(2) { --ink: var(--copper) }
+.meter-read:nth-child(3) { --ink: var(--teal) }
+.meter-read:nth-child(4) { --ink: var(--muted) }
+.meter-title {
+  display: flex;
+  align-items: center;
+  gap: .55em;
+  color: var(--muted);
+  font: 500 clamp(10px, 1.3cqw, 11px)/1.2 var(--mono);
+  letter-spacing: .07em;
+  margin-bottom: 3px;
+}
+.meter-title svg {
+  width: 1.3em;
+  height: 1.3em;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  fill: none;
+}
+.meter-value {
+  color: var(--ink);
+  font: 500 clamp(15px, 2cqw, 20px)/1.1 var(--mono);
+  letter-spacing: -.035em;
+}
+.meter-value small {
+  font-size: 10px;
+  margin-inline-end: .7em;
+}
+.meter-dual .meter-value { color: var(--copper) }
+.meter-dual .meter-value + .meter-value { color: var(--teal); margin-top: .2em }
+.meter-dual .meter-title svg { stroke: var(--muted) }
+.meter-reads:has(> :nth-child(3):last-child) .meter-read:not(:first-child) { --ink: var(--text) }
+.plot {
+  position: relative;
+  overflow: clip;
+  user-select: none;
+  touch-action: pan-y;
+  cursor: crosshair;
+  min-height: 0;
+}
+.plot canvas, .meter-marks, .meter-cursor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.plot canvas:focus-visible { outline-offset: -2px }
+.meter-marks, .meter-cursor { pointer-events: none }
+.meter-marks [data-time] { pointer-events: all; cursor: pointer }
+.meter-marks [data-time]:hover { stroke: #B85A2680 }
+.meter-cursor {
+  overflow: visible;
+  width: 1px;
+  fill: var(--text);
+  stroke: var(--text);
+}
+.meter-cursor path { stroke-width: 1; opacity: .72 }
+.meter-cursor circle {
+  fill: var(--copper);
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+.meter-cursor circle + circle { fill: var(--teal) }
+.meter-cursor rect { stroke: #fff }
+.meter-events button {
+  position: absolute;
+  top: 0;
+  height: 26px;
+  line-height: 1;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 0 4px;
+  white-space: nowrap;
+  border-radius: 4px;
+  outline-offset: 0;
+}
+.meter-events button:is(:hover, :focus-visible) { color: var(--text) !important; background: var(--bg) }
+.meter-events span {
+  margin-inline-start: .5em;
+  font: 500 11px/1 var(--mono);
+}
+.meter-bands {
+  position: absolute;
+  bottom: 2px;
+  cursor: ew-resize;
+}
+.meter-bands > div {
+  height: 12px;
+  border-radius: 3px;
+}
+.meter-bands > div + div { margin-top: 3px }
+.meter-bands b {
+  position: absolute;
+  right: calc(100% + 12px);
+  font: 500 11px/12px var(--mono);
+  color: var(--copper);
+}
+.meter-bands > div + div b { color: var(--teal) }
+.meter-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.controls, .speeds, #jump { display: flex; align-items: center; white-space: nowrap }
+.controls { gap: 10px; margin-right: auto }
+#play {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--copper);
+  color: var(--panel);
+}
+#play:hover:enabled { background: var(--text) }
+#play svg { width: 13px; height: 13px; fill: currentColor; stroke: none }
+#play[aria-label="播放"] path + path, #play[aria-label="暂停"] path:first-child { display: none }
+.speeds button { min-width: 28px; font: 500 12px/28px var(--mono); color: var(--muted) }
+.speeds button[aria-pressed=true] { text-decoration: underline; text-underline-offset: 4px }
+#jump { gap: 4px; font-size: 12px; min-height: 28px }
+#jump::before { content: ""; height: 14px; border-left: 1px solid var(--rule); margin-right: 6px }
+#jump svg { width: 14px; height: 14px }
+.meter-tip, .meter-stable { white-space: nowrap }
+.meter-dual .meter-tip { margin-right: auto }
+.meter-stable::before {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  margin-right: 7px;
+  vertical-align: middle;
+  border-bottom: 1px dashed var(--muted);
+}
+.meter-controls > button { min-height: 28px; padding: 0; font-size: 12px; color: var(--text) }
+.meter-controls button span { font: 500 12px/1.3 var(--mono) }
+.meter-controls button[data-track]::before { content: "+ "; font-family: var(--mono) }
+.meter-controls [data-track][aria-pressed=true]::before { content: "− " }
+.meter-controls button:is(:hover:enabled, [aria-pressed=true], .meter-reset) { color: var(--copper) }
+.meter-controls:has([data-track][aria-pressed=true]) .meter-tip span { display: none }
+@container (max-width: 760px) {
+  .meter-controls .meter-tip span { display: none }
+}
+@container (max-width: 570px) {
+  .meter-controls:has([data-track]:not([hidden]), .meter-reset:not([hidden])) .meter-tip { display: none }
+}
+@container (max-width: 490px) {
+  .meter-controls { gap: 0 8px; font-size: 11px }
+  .meter-title { letter-spacing: 0; gap: 4px }
+  .meter-events button { font-size: 11px; padding-inline: 0 }
+  .meter-value small { margin-right: .22em }
+  .meter-dual .meter-reads:has(.meter-value span + small) .meter-value { min-height: calc(1.1em + 11px) }
+  .meter-dual .meter-value small:last-child { display: block }
+}
+@container (max-width: 385px) {
+  .meter-title svg { display: none }
+  .meter-dual .meter-events button { font-size: 10px }
+}
