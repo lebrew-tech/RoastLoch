@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { metrics, normalizeRecord, ratingKeys, toMarkdown } from '../shared/record.mjs'
 import { advance, checkEvents, clock, compareRows, phases, searchRecords, smooth, sourceLabel } from '../src/almanac.js'
 import { brewForm, editedRecord, editForm, esc } from '../src/forms.js'
-import { coverMetrics, coverPage, corridorPage, roastProfile } from '../src/pages.js'
+import { coverMetrics, coverPage, corridorPage, recordPanel, roastProfile } from '../src/pages.js'
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 const archive = id => JSON.parse(read('public/data/roasts/' + id + '.json'))
@@ -47,6 +47,33 @@ test('记录本展示六项核心指标和炉次摘要，保留手记、冲煮�
   }
   assert.match(page,/第 3 天.*V60/)
   assert.match(page,/TDS 1.39% · EY 19.60%/)
+  assert.match(page,/导出 JSON<\/button>\s*<button[^>]*data-action="delete"><svg.*删除<\/button>/)
+})
+
+test('本机和静态炉次都能编辑与删除，仅本机覆盖可撤销，新建表单不提供删除', () => {
+  for (const [local,original] of [[true,false],[false,true],[true,true]]) {
+    const panel = recordPanel(fixtures,guji,'',local,original,2)
+    assert.match(panel,/data-action="edit"/)
+    assert.match(panel,/data-action="delete">删除炉次/)
+    assert.equal(panel.includes('data-action="revert"'),local && original)
+    assert.match(panel,/data-action="restore-archive">恢复内置档案 \(2\)/)
+  }
+  assert.doesNotMatch(editForm(guji),/data-action="delete"/)
+  assert.match(editForm(guji,{canDelete:true}),/class="actions sticky".*type="button" data-action="delete">删除炉次/s)
+})
+
+test('没有选中炉次时仍可新建或连接，仅有隐藏档案时可恢复', () => {
+  const page = coverPage(null,'',4,false,3)
+  const panel = recordPanel([],null,'',false,false,3)
+  assert.match(page,/class="empty-sheet".*暂无烘焙记录.*data-action="new"/s)
+  assert.match(page,/data-view="data"/)
+  assert.match(panel,/暂无选中炉次/)
+  for (const html of [page,panel]) {
+    assert.match(html,/data-action="restore-archive">恢复内置档案 \(3\)/)
+    assert.doesNotMatch(html,/data-action="(edit|delete|revert)"/)
+  }
+  assert.doesNotMatch(coverPage(null,'',4,false),/restore-archive/)
+  assert.doesNotMatch(recordPanel([],null,'',false,false),/restore-archive/)
 })
 
 test('实时采样只更新豆色与已烘焙时长，不冒充下豆数据；列表、笔记与冲煮转义输入', () => {

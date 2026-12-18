@@ -39,10 +39,14 @@ main:focus {outline:none}
 .primary {background:var(--action); color:var(--panel); border-color:transparent}
 .outline {background:var(--panel)}
 .outline:hover {border-color:var(--muted); background:var(--bg)}
+.outline.danger {color:var(--hover); border-color:#d7a69c}
+.outline.danger:hover {background:#fdf6f0; border-color:var(--hover)}
 .primary:hover:enabled {background:var(--hover)}
 .link {font-size:13px; color:var(--accent-text); font-weight:500; min-height:28px}
+.link.danger {color:var(--hover)}
 .link:hover, .drawer-header button:hover {color:var(--hover); text-decoration:underline; text-underline-offset:3px}
 .actions {display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.push-end {margin-left:auto}
 
 header {
   height:48px; padding-inline:max(3vw, (100% - 1440px) / 2 + 3vw); border-bottom:1px solid var(--rule);
@@ -71,7 +75,7 @@ nav button[aria-current]::after {content:""; position:absolute; bottom:-1px; lef
 
 main {max-width:1440px; margin:auto; padding-inline:3vw}
 .logbook {display:grid; grid-template-columns:290px minmax(0,1fr); gap:18px; padding:16px 0 36px; align-items:start}
-.log-sidebar, .kpi-strip, .log-cards>section, .data-grid>div, .delta {
+.log-sidebar, .empty-sheet, .kpi-strip, .log-cards>section, .data-grid>div, .delta {
   border:1px solid var(--rule); border-radius:8px; background:var(--panel); min-width:0;
 }
 .log-sidebar {position:sticky; top:12px; overflow:hidden}
@@ -99,6 +103,9 @@ main {max-width:1440px; margin:auto; padding-inline:3vw}
 .archive-row .link {position:absolute; right:10px; bottom:9px; padding-inline:3px; font-size:12px; color:var(--teal)}
 
 .log-sheet {display:grid; grid-template-columns:minmax(0,1fr); gap:12px; container-type:inline-size}
+.empty-sheet {padding:clamp(32px,8cqw,80px) 20px; text-align:center}
+.empty-sheet p {color:var(--muted); margin:8px 0 20px}
+.empty-sheet .actions {justify-content:center}
 .sheet-head {display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:16px; min-height:66px}
 .intro {overflow-wrap:anywhere}
 .issue {font:500 12px/1.7 var(--mono); color:var(--muted)}
@@ -203,7 +210,6 @@ h3:first-child {margin-top:0}
 .mcp-guide {padding-top:8px; border-top:1px solid var(--rule)}
 .mcp-guide summary {font-weight:600}
 #mcp-config {max-height:none}
-.danger {margin-left:auto; color:var(--hover)}
 #dropzone {display:grid; place-items:center; gap:4px; position:relative; border:1px dashed var(--edge); border-radius:6px; padding:14px}
 #dropzone svg {width:22px; height:22px; color:var(--copper)}
 #dropzone span {font:500 12px/1.5 var(--mono); color:var(--muted)}
@@ -266,14 +272,15 @@ select {cursor:pointer; text-overflow:ellipsis}
 }
 @container (max-width:580px) {
   .sheet-head {grid-template-columns:minmax(0,1fr) auto; column-gap:12px}
-  .intro {grid-column:1/-1}
-  .issue {letter-spacing:-.035em}
+  .intro {display:contents}
+  .issue {grid-column:1/-1; letter-spacing:-.035em}
   .kpi-strip {row-gap:8px; padding-block:8px; font-size:11px; grid-template-columns:1.2fr 1fr 1.8fr}
   .kpi-strip div:nth-child(4) {border-left:none}
   .log-cards>section {padding:12px}
   .log-cards {grid-template-columns:minmax(0,1fr)}
   #profile dl {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .sheet-head .actions {gap:5px}
+  .sheet-head .actions {grid-column:1/-1; gap:5px}
+  .sheet-head .outline {flex:auto}
   .kpi-strip div:is(:nth-child(4),:last-child) b {font-size:12px; line-height:1.75}
   .kpi-strip div:last-child b {word-spacing:-.32em}
 }
@@ -330,7 +337,6 @@ select {cursor:pointer; text-overflow:ellipsis}
   #gh-panel .fields {grid-template-columns:minmax(0,1fr)}
   .header-actions:has(#cloud-sync:not([hidden])) :is(#next-link,#cloud-sync) {font-size:11px; gap:4px}
   :lang(en) .inner h2 {font-size:19px}
-  :lang(en) .sheet-head .actions {justify-content:end}
   :lang(en) .sheet-head .outline {padding-inline:6px; font-size:12px}
 }
 @media(max-width:375px) {

@@ -6,12 +6,15 @@ import { clock, phases, compareRows } from './almanac.js'
 
 export const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`
 const edit = icon('M4 20l4-1 12-12-3-3L5 16zM14 7l3 3')
+const trash = icon('M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7')
 const missing = () => `<span class="missing">${tr('缺失')}</span>`
 const value = (v, unit='') => v == null || v === '' ? missing() : esc(v) + unit
 const num = (v, unit='', n=1) => v == null ? missing() : v.toFixed(n) + unit
 const kpi = text => text === missing() ? `<b class="missing-kpi">${tr('缺失')}</b>` : `<b>${text}</b>`
 const section = (title, english, button='') => `<div class="section-head"><h2>${title}${getLang() === 'zh' ? `<small>${english}</small>` : ''}</h2>${button}</div>`
 const settings = () => `<button class="link" data-action="edit">${edit}${tr('编辑参数')}</button>`
+const restoreArchive = count => count > 0
+  ? `<button class="outline" data-action="restore-archive">${tr('恢复内置档案 ({count})', {count})}</button>` : ''
 
 export function coverMetrics(r, live) {
   const m = metrics(r), {greenWeight, roastedWeight} = r.roast
@@ -45,8 +48,7 @@ function playback(r, speed) {
   </div>`
 }
 
-export function coverPage(r, status, speed, live) {
-  const { name, english } = r.bean
+export function coverPage(r, status, speed, live, hiddenCount = 0) {
   return `<div class="logbook">
     <aside class="log-sidebar" aria-label="${tr('炉次索引')}">
       <div class="log-tools">
@@ -56,8 +58,22 @@ export function coverPage(r, status, speed, live) {
       </div>
       <div id="corridor"></div>
     </aside>
-    <div class="log-sheet">
-      <div class="sheet-head">
+    <div class="log-sheet">${r ? roastSheet(r,status,speed,live) : `
+      <section class="empty-sheet">
+        <h1>${tr('暂无烘焙记录')}</h1>
+        <p>${tr('你可以手动新建一锅、连接 NEXT 上位机，或在连接与导入恢复内置样例')}</p>
+        <div class="actions">
+          <button class="primary" data-action="new">${tr('＋ 记一锅')}</button>
+          <button class="outline" data-view="data">${tr('连接与导入')}</button>
+          ${restoreArchive(hiddenCount)}
+        </div>
+      </section>`}</div>
+  </div>`
+}
+
+function roastSheet(r, status, speed, live) {
+  const { name, english } = r.bean
+  return `<div class="sheet-head">
         <div class="intro">
           <div class="issue">${issue(r,status)}</div>
           <h1>${esc(name)}${english ? ` <span class="origin" lang="en">${esc(english)}</span>` : ''}</h1>
@@ -70,13 +86,12 @@ export function coverPage(r, status, speed, live) {
           <button class="outline" data-action="edit">${edit}${tr('编辑')}</button>
           <button class="outline" data-pair="${r.id}">${tr('对比')}</button>
           <button class="outline" data-action="json">${tr('导出 JSON')}</button>
+          <button class="outline danger" data-action="delete">${trash}${tr('删除')}</button>
         </div>
       </div>
       <div class="kpi-strip">${coverMetrics(r,live)}</div>
       <div id="instrument">${playback(r,speed)}</div>
-      ${detailPage(r)}
-    </div>
-  </div>`
+      ${detailPage(r)}`
 }
 
 export function roastProfile(r) {
@@ -159,6 +174,7 @@ export function options(list, selected) {
 }
 
 export function comparison(list, a, b, aligned) {
+  if (!a || !b) return `<p class="inner">${tr('请先添加第二炉数据')}</p>`
   return `<section class="inner">
     ${section(tr('双炉对比'),'Compare')}
     <div class="compare-tools">
@@ -252,7 +268,7 @@ export function bindGitHubPanel(github, notify) {
   }
 }
 
-export function dataPage(list, r, status, local, original) {
+export function dataPage(list, r, status, local, original, hiddenCount = 0) {
   return `<section class="inner">
     ${section(tr('连接与导入'),'NEXT & Import',`<button class="outline" data-action="backup">${tr('导出全部备份 JSON')}</button>`)}
     <div class="data-grid">
@@ -295,7 +311,7 @@ export function dataPage(list, r, status, local, original) {
               <div class="actions">
                 <button class="primary" type="submit" id="gh-save">${tr('保存并同步')}</button>
                 <button class="outline" type="submit" id="gh-test">${tr('测试连接')}</button>
-                <button class="link danger" type="button" id="gh-disconnect" hidden>${tr('断开同步（清除 Token）')}</button>
+                <button class="link danger push-end" type="button" id="gh-disconnect" hidden>${tr('断开同步（清除 Token）')}</button>
               </div>
             </fieldset>
           </form>
@@ -321,7 +337,7 @@ export function dataPage(list, r, status, local, original) {
         <button data-action="new" class="primary">${tr('＋ 手动新建炉次')}</button>
       </div>
       <div>
-        <div id="record-panel">${recordPanel(list,r,status,local,original)}</div>
+        <div id="record-panel">${recordPanel(list,r,status,local,original,hiddenCount)}</div>
         <details class="mcp-guide">
           <summary>${tr('AI / MCP 接入')}</summary>
           <p>${tr('将 RoastLoch 烘焙库接入 Claude Desktop、Cursor、Antigravity 或 Codex，让 AI 帮你复盘曲线、对比两锅、整理杯测或写入冲煮记录。')}</p>
@@ -334,13 +350,16 @@ export function dataPage(list, r, status, local, original) {
   </section>`
 }
 
-export function recordPanel(list, r, status, local, original) {
+export function recordPanel(list, r, status, local, original, hiddenCount = 0) {
+  if (!r) return `<h3>${tr('当前炉次')}</h3><p>${tr('暂无选中炉次')}</p>${restoreArchive(hiddenCount)}`
   return `<h3>${tr('当前炉次')}</h3>
         <select id="record" aria-label="${tr('当前炉次')}">${options(list,r)}</select>
         <p id="record-info">${esc(status)}　/　${r.source === '手动录入' ? tr('手动录入') : esc(r.source)}　/　${tr('{count} 个采样点', {count:r.samples.length})}</p>
         <div class="actions">
           ${settings()}
-          ${local?`<button class="link danger" data-action="delete">${original?tr('撤销本机修改'):tr('删除本机炉次')}</button>`:''}
+          ${local && original ? `<button class="link" data-action="revert">${tr('撤销本机修改')}</button>` : ''}
+          ${restoreArchive(hiddenCount)}
+          <button class="link danger push-end" data-action="delete">${tr('删除炉次')}</button>
         </div>
         <h3>${tr('Markdown / JSON 导出')}</h3>
         <div class="actions">

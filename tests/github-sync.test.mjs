@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { normalizeRecord } from '../shared/record.mjs'
 import { connectGitHubSync } from '../src/github-sync.js'
-import { preference } from '../src/storage.js'
+import { loadHidden, preference, saveHidden } from '../src/storage.js'
 import { SYNC_MANIFEST_PATH, encodeBase64Utf8, decodeBase64Utf8, validateSyncConfig,
   hashRecord, planSync, testGitHubConnection, syncWithGitHub } from '../shared/github-sync.mjs'
 
@@ -316,15 +316,40 @@ function controller(t) {
   t.mock.method(globalThis, 'fetch', repo.fetchImpl)
   t.mock.method(globalThis, 'setTimeout', (fn, ms) => { timers.set(fn, ms); return fn })
   t.mock.method(globalThis, 'clearTimeout', fn => timers.delete(fn))
+  const appliedDeletes = []
   const sync = connectGitHubSync({
     getLocal: () => local, onStatus() {}, notify() {},
-    applySync({ pulled, deletedLocal }) {
+    applySync({ pulled, deletedLocal, mergedDeleted }) {
+      appliedDeletes.push(mergedDeleted)
       for (const r of pulled) local.set(r.id, r)
       for (const id of deletedLocal) local.delete(id)
     }
   })
-  return { sync, repo, local, storage, events, timers }
+  return { sync, repo, local, storage, events, timers, appliedDeletes }
 }
+
+test('内置档案隐藏清单按 ID 保存时间，禁用存储时可安全读写', t => {
+  const { storage } = controller(t)
+  const hidden = new Map([['a', early], ['b', late]])
+  assert.deepEqual(loadHidden(), new Map())
+  saveHidden(hidden)
+  assert.deepEqual(JSON.parse(storage.get('roastlab.hidden')), { a: early, b: late })
+  assert.deepEqual(loadHidden(), hidden)
+  storage.set('roastlab.hidden', JSON.stringify({ a: early, b: null }))
+  assert.deepEqual(loadHidden(), new Map([['a', early]]))
+  storage.set('roastlab.hidden', '{')
+  assert.deepEqual(loadHidden(), new Map())
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw Error('disabled') } })
+  assert.deepEqual(loadHidden(), new Map())
+  assert.doesNotThrow(() => saveHidden(hidden))
+})
+
+test('只有远端删除标记且没有本机副本时仍通知页面隐藏内置档案', async t => {
+  const { sync, repo, appliedDeletes } = controller(t)
+  await repo.sync([], { a: late })
+  await sync.saveConfig({ ...config, auto: false })
+  assert.deepEqual(appliedDeletes.at(-1), { a: late })
+})
 
 test('RoastLoch 沿用旧语言偏好、GitHub 配置和删除标记', t => {
   const { storage, sync, events } = controller(t)
@@ -338,6 +363,8 @@ test('RoastLoch 沿用旧语言偏好、GitHub 配置和删除标记', t => {
   assert.equal(sync.status.repo, config.repo)
   sync.clearDelete('a')
   assert.deepEqual(JSON.parse(storage.get('roastlab.gh.deleted')), {})
+  sync.recordDelete('a', middle)
+  assert.deepEqual(JSON.parse(storage.get('roastlab.gh.deleted')), { a: middle })
 })
 
 test('未配置时不请求，自动同步防抖 2.5 秒，关闭自动后保存和网络恢复不触发', async t => {

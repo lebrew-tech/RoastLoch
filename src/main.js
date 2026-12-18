@@ -10,7 +10,7 @@ import { hasRoasterData, normalizeRecord, metrics, toMarkdown } from '../shared/
 import { parseRoasts, overlayArtisan } from '../shared/import.mjs'
 import { mountChart, sampleAt, ribbon, drawMini } from './chart.js'
 import { advance, clock, sourceLabel, searchRecords } from './almanac.js'
-import { loadLocal, loadArchive, saveLocal, deleteLocal, preference } from './storage.js'
+import { loadLocal, loadArchive, saveLocal, deleteLocal, loadHidden, saveHidden, preference } from './storage.js'
 import { enter, specimenMotion } from './motion.js'
 import { coverPage, coverMetrics, issue, roastProfile, brewList, corridorPage, rowColor, dataPage, comparison,
   options, icon, recordPanel, bindGitHubPanel, updateGitHubStatus } from './pages.js'
@@ -21,6 +21,7 @@ import { connectGitHubSync } from './github-sync.js'
 const $ = selector => document.querySelector(selector)
 const main = $('#main'), drawer = $('#drawer'), status = $('#status')
 const archive = new Map(), local = new Map()
+const hidden = loadHidden()
 const desktop = matchMedia('(min-width: 960px)')
 let records, current, view = 'cover', chart, pair = [], aligned = false
 let speed = Number(preference('speed'))
@@ -28,7 +29,7 @@ if (![1,4,12].includes(speed)) speed = 4
 let second = 0, duration = 0, fired = false, frame, last, paint
 let timer, writing = false
 let next, syncFrame, lastPaint = 0, refreshList = false, refreshCurrent = false
-let github, resumeSync
+let github, resumeSync, hiddenBeforeSync
 let editAgain, pendingImport, loadError
 
 function updateTitle() {
@@ -49,7 +50,7 @@ function localizeHeader() {
   if (next) onStatus(next.status)
   else $('#next-link').textContent = tr('NEXT 待连接')
   if (github) updateGitHubStatus(github.status)
-  if (!current) main.textContent = loadError
+  if (!next) main.textContent = loadError
     ? tr('记录本加载失败') + ' · ' + errorText(loadError)
     : tr('正在打开烘焙记录本…')
 }
@@ -66,7 +67,7 @@ function toggleLang() {
   history.replaceState(history.state, '', url)
   localizeHeader()
   status.textContent = ''
-  if (!current) return
+  if (!next) return
 
   // Keep drafts in memory only. Reuse controls so even partial number input survives.
   const playing = frame != null
@@ -116,18 +117,28 @@ function notify(message) {
   timer = setTimeout(() => status.textContent = '', 4200)
 }
 
+function setLocal(r) {
+  local.set(r.id,r)
+  if (hidden.delete(r.id)) saveHidden(hidden)
+}
+
 function listRecords() {
-  records = [...new Map([...archive, ...local]).values()].sort((a,b) =>
+  const visible = [...archive].filter(([id]) => !hidden.has(id))
+  records = [...new Map([...visible, ...local]).values()].sort((a,b) =>
     b.roast.date.localeCompare(a.roast.date) || b.batchNo.localeCompare(a.batchNo, 'zh', { numeric: true }))
 }
 
 function merge(id) {
   listRecords()
-  current = records.find(r => r.id === id) ?? records[0]
-  if (!current) throw Error('没有可用炉次，请检查静态索引和本机存储。')
-  preference('current', current.id)
-  pair = [current, records.find(r => r !== current)]
+  current = records.find(r => r.id === id) ?? records[0] ?? null
+  preference('current', current?.id ?? '')
   fired = false
+  if (!current) {
+    pair = []
+    second = duration = 0
+    return
+  }
+  pair = [current, records.find(r => r !== current)]
   duration = metrics(current).duration ?? 0
   second = current.demo && current.events.fc ? Math.min(duration, Math.max(0, current.events.fc - 52))
     : duration
@@ -146,7 +157,7 @@ function onStatus({ active, online, elapsed, broadcast, count, lastSync }) {
     $('#next-time').textContent = lastSync?.toLocaleTimeString(getLang(), {hour12:false}) ?? tr('尚未同步')
     $('#next-count').textContent = tr('{count} 个采样点', {count})
   }
-  if (view === 'cover' && !active && wasLive && syncFrame == null) {
+  if (view === 'cover' && current && chart && !active && wasLive && syncFrame == null) {
     updateCover()
     corridor()
   }
@@ -159,24 +170,29 @@ function receive(rows, type, complete) {
     if (complete && old && JSON.stringify({...r,updatedAt:old.updatedAt}) === JSON.stringify(old)) r.updatedAt = old.updatedAt
     if (!old || complete) github.clearDelete(r.id)
     refreshList ||= !old || old.batchNo !== r.batchNo || type !== 'frame'
-    local.set(r.id, r)
-    if (r.id === current.id) {
+    setLocal(r)
+    if (r.id === current?.id) {
       current = r
       refreshCurrent = r.id
     }
   }
-  listRecords()
-  pair = pair.map(r => local.get(r?.id) ?? r)
-  if (!pair[1]) pair[1] = records.find(r => r !== current)
+  if (!current) merge(rows[0]?.id)
+  else {
+    listRecords()
+    pair = pair.map(r => local.get(r?.id) ?? r)
+    if (!pair[1]) pair[1] = records.find(r => r !== current)
+  }
   syncFrame ??= requestAnimationFrame(refreshSync)
   if (complete) github.scheduleSync()
 }
 
 function refreshSync() {
   syncFrame = null
-  if (drawer.open) return
-  if (refreshList) {
-    for (const select of document.querySelectorAll('#record,#a,#b')) {
+  if (drawer.open || !current) return
+  if (view === 'cover' && !chart) return render()
+  if (view === 'data' && refreshList) refreshRecordPanel()
+  if (view === 'compare' && refreshList) {
+    for (const select of document.querySelectorAll('#a,#b')) {
       select.innerHTML = options(records, records.find(r => r.id === select.value))
     }
   }
@@ -195,7 +211,7 @@ function refreshSync() {
       showPosition(duration, now - lastPaint)
       lastPaint = now
       updateCover()
-    } else if (view === 'data') {
+    } else if (view === 'data' && !refreshList) {
       $('#preview').textContent = toMarkdown(current, getLang())
       $('#record-info').textContent = `${tr('本机浏览器')}　/　${current.source}　/　${tr('{count} 个采样点', {count:current.samples.length})}`
     }
@@ -204,7 +220,7 @@ function refreshSync() {
 }
 
 function currentLabel() {
-  return sourceLabel(current, local.has(current.id), archive.get(current.id))
+  return current ? sourceLabel(current, local.has(current.id), archive.get(current.id)) : ''
 }
 
 function updateCover() {
@@ -287,7 +303,7 @@ function corridor() {
   $('#count').textContent = list.length < records.length
     ? tr('{shown} / {count} 锅', {shown:list.length, count:records.length})
     : tr('共 {count} 锅', {count:records.length})
-  host.innerHTML = corridorPage(list,current,next.status.active)
+  host.innerHTML = records.length ? corridorPage(list,current,next.status.active) : ''
   host.querySelectorAll('canvas').forEach((canvas,i) => drawRow(canvas,list[i]))
 }
 
@@ -336,6 +352,8 @@ function canLeaveSheet() {
 
 function render(switching = false) {
   if (!switching) pendingImport = null
+  refreshList = refreshCurrent = false
+  if (view === 'compare' && !pair[1]) view = 'cover'
   const state = switching ? chart?.snapshot() : null
   resumeSync?.()
   stop()
@@ -349,18 +367,19 @@ function render(switching = false) {
   updateTitle()
   if (view === 'cover') {
     const filter = $('#filter')?.value ?? '', scroll = $('#corridor')?.scrollTop ?? 0
-    const live = current.id === next.status.active
-    main.innerHTML = coverPage(current,label,speed,live)
+    const live = current?.id === next.status.active
+    main.innerHTML = coverPage(current,label,speed,live,hidden.size)
+    $('#filter').value = filter
+    $('#filter').oninput = corridor
+    corridor()
+    $('#corridor').scrollTop = scroll
+    if (!current) return enter()
     chart = mountChart($('#instrument'), current, {second,onSeek:seek,state})
     paint = specimenMotion($('.specimen'))
     showPosition(second)
     $('.specimen').classList.toggle('live',live)
     $('#play').onclick = play
     $('#jump').onclick = () => seek(current.events.fc)
-    $('#filter').value = filter
-    $('#filter').oninput = corridor
-    corridor()
-    $('#corridor').scrollTop = scroll
     bindNotes()
     $('#append-brew').onclick = () => {
       stop()
@@ -399,7 +418,7 @@ function render(switching = false) {
       }
     }
   } else {
-    main.innerHTML = dataPage(records,current,label,local.has(current.id),archive.has(current.id))
+    main.innerHTML = dataPage(records,current,label,local.has(current?.id),archive.has(current?.id),hidden.size)
     bindRecordPanel()
     next.bindPanel()
     bindGitHubPanel(github, notify)
@@ -409,11 +428,24 @@ function render(switching = false) {
 }
 
 function bindRecordPanel() {
+  if ($('#overlay')) $('#overlay').hidden = !current
+  if (!current) return
   $('#preview').textContent = toMarkdown(current, getLang())
   $('#record').onchange = e => change('data',e.target.value)
 }
 
+function refreshRecordPanel() {
+  $('#record-panel').innerHTML = recordPanel(records,current,currentLabel(),local.has(current?.id),archive.has(current?.id),hidden.size)
+  bindRecordPanel()
+  updateTitle()
+}
+
 async function applySync(result, before, signal) {
+  // 撤销或恢复后忽略同一次删除，其他设备后续的新删除仍生效。
+  const deletions = Object.entries(result.mergedDeleted).filter(([id,at]) =>
+    archive.has(id) && Date.parse(at) >= Date.parse(archive.get(id).updatedAt) &&
+    hidden.get(id) !== at && preference('restored.' + id) !== at)
+  if (!result.pulled.length && !result.deletedLocal.length && !deletions.length) return
   // 只在本机事务期间暂停 NEXT。网络等待和用户编辑期间，实时采样照常接收。
   while (writing || drawer.open || $('#note-form:not([hidden]), #brew:not([hidden])')) {
     if (signal.aborted) return
@@ -426,30 +458,30 @@ async function applySync(result, before, signal) {
   }
   if (signal.aborted) return
   // 等待期间已保存的修改、删除和仍在采样的炉次优先，下一轮按新时间重新合并。
-  const unchanged = id => id !== next.status.active && local.get(id) === before.get(id)
+  const unchanged = id => id !== next.status.active && local.get(id) === before.get(id) &&
+    hidden.get(id) === hiddenBeforeSync.get(id)
   const rows = result.pulled = result.pulled.filter(r => unchanged(r.id))
   const removed = result.deletedLocal = result.deletedLocal.filter(unchanged)
-  if (!rows.length && !removed.length) return
+  const hides = deletions.filter(([id]) => unchanged(id) && (!local.has(id) || removed.includes(id)))
+  if (!rows.length && !removed.length && !hides.length) return
   writing = true
   next.pause()
   let saved = []
   try {
-    await saveLocal(rows,removed)
+    if (rows.length || removed.length) await saveLocal(rows,removed)
     saved = [...rows,...removed.map(id => local.get(id))]
     for (const id of removed) local.delete(id)
-    for (const r of rows) local.set(r.id,r)
+    for (const r of rows) setLocal(r)
+    for (const [id,at] of hides) hidden.set(id,at)
+    if (hides.length) saveHidden(hidden)
     const previous = pair
-    merge(current.id)
+    merge(current?.id)
     if (view === 'compare') {
       const updated = previous.map(old => records.find(r => r.id === old.id))
       if (updated.every(Boolean)) pair = updated
-      if (!pair[1]) view = 'cover'
     }
-    if (view === 'data') {
-      $('#record-panel').innerHTML = recordPanel(records,current,currentLabel(),local.has(current.id),archive.has(current.id))
-      bindRecordPanel()
-      updateTitle()
-    } else render()
+    if (view === 'data') refreshRecordPanel()
+    else render()
   } finally {
     writing = false
     next.resume(saved)
@@ -474,7 +506,7 @@ async function persist(rows, target = view) {
     await saveLocal(rows)
     saved = rows
     for (const r of rows) {
-      local.set(r.id,r)
+      setLocal(r)
       github.clearDelete(r.id)
     }
     github.scheduleSync()
@@ -517,7 +549,7 @@ function openEditor(action, previous) {
   drawer.innerHTML = `<div class="drawer-header"><h2 id="drawer-title">${create?tr('新建炉次'):tr('编辑炉次')}</h2>
     <button type="button" class="lang-toggle" lang="${$('#lang-toggle').lang}">${$('#lang-toggle').textContent}</button>
     <button type="button" aria-label="${tr('关闭')}" data-close>${icon('M5 5l14 14M19 5L5 19')}</button></div>
-    ${editForm(base)}<div id="form-error" role="alert"></div>`
+    ${editForm(base,{canDelete:!create})}<div id="form-error" role="alert"></div>`
   if (!previous) drawer.showModal()
   drawer.scrollTop = 0
   const preview = $('#preview')
@@ -540,7 +572,7 @@ function openEditor(action, previous) {
       }
     }
     drawer.onclose = () => {
-      if (preview.isConnected) preview.textContent = toMarkdown(current, getLang())
+      if (preview.isConnected && current) preview.textContent = toMarkdown(current, getLang())
       drawer.onclose = null
     }
   }
@@ -576,18 +608,19 @@ function setupImport() {
         ${list.map((r,i)=>`<option value="${i}">${esc(r.batchNo)}　${esc(r.bean.name)}　${tr('{count} 个采样点', {count:r.samples.length})}</option>`).join('')}
         ${list.length>1?`<option value="all">${tr('全部导入')}</option>`:''}</select>
         <div class="actions"><button class="outline" id="ingest">${artisan?tr('独立建炉'):tr('确认导入')}</button>
-        ${artisan?`<button class="outline" id="overlay">${tr('叠加到当前炉次')}</button>`:''}</div>`
+        ${artisan?`<button class="outline" id="overlay" ${current?'':'hidden'}>${tr('叠加到当前炉次')}</button>`:''}</div>`
       $('#ingest').onclick = async () => {
         const selected = $('#selection').value
         const rows = selected === 'all' ? list : [list[+selected]]
         if (new Set(rows.map(r=>r.id.toLowerCase())).size !== rows.length) return notify(tr('文件中有重复 ID，请分炉导入'))
-        const changes = rows.filter(r=>JSON.stringify(r)!==JSON.stringify(local.get(r.id)??archive.get(r.id)))
-        const conflicts = changes.filter(r => local.has(r.id) || archive.has(r.id))
+        const changes = rows.filter(r=>hidden.has(r.id) || JSON.stringify(r)!==JSON.stringify(local.get(r.id)??archive.get(r.id)))
+        const conflicts = changes.filter(r => local.has(r.id) || (archive.has(r.id) && !hidden.has(r.id)))
         if (conflicts.length && !confirm(tr('将替换 {count} 份同 ID 炉次的浏览器记录。确认已备份？',{count:conflicts.length}))) return
         if (!changes.length) return notify(tr('相同内容已在档案中'))
         await persist(github.prepareImport(changes),'data')
       }
       if (artisan) $('#overlay').onclick = async () => {
+        if (!current) return
         if (current.samples.some(hasRoasterData) && !confirm(tr('当前炉次已有烘豆机数据，确定要合并并更新同秒数据吗？'))) return
         try { await persist([overlayArtisan(current,list[0])],'data') }
         catch (error) { notify(errorText(error.message)) }
@@ -622,7 +655,7 @@ function download(name, content) {
 document.addEventListener('click', async e => {
   const btn = e.target.closest('button')
   if (btn?.classList.contains('lang-toggle')) return toggleLang()
-  if (!btn || !current || writing) return
+  if (!btn || !next || writing) return
   const {view:target,select,pair:id,action,speed:rate,align} = btn.dataset
   if (btn.hasAttribute('data-close')) return drawer.close()
   if (btn.id === 'cloud-sync') github.syncNow()
@@ -634,7 +667,20 @@ document.addEventListener('click', async e => {
   } else if (target) {
     if (target === view) window.scrollTo(0,0)
     else change(target)
-  } else if (select) change('cover',select)
+  } else if (action === 'new') openEditor(action)
+  else if (action === 'backup') download('RoastLoch-backup.json',JSON.stringify({records},null,2))
+  else if (action === 'restore-archive') {
+    for (const [id,at] of hidden) {
+      preference('restored.' + id,at)
+      github.clearDelete(id)
+    }
+    hidden.clear()
+    saveHidden(hidden)
+    merge(current?.id)
+    render()
+    notify(tr('已恢复内置档案'))
+  } else if (!current) return
+  else if (select) change('cover',select)
   else if (id) {
     const other = records.find(r=>r.id===id)
     pair = [current,other===current?records.find(r=>r!==current):other]
@@ -646,7 +692,7 @@ document.addEventListener('click', async e => {
     speed = Number(rate)
     preference('speed',speed)
     document.querySelectorAll('[data-speed]').forEach(b=>b.setAttribute('aria-pressed',b===btn))
-  } else if (['new','edit','cupping'].includes(action)) openEditor(action)
+  } else if (action === 'edit' || action === 'cupping') openEditor(action)
   else if (action === 'copy') {
     try {
       await navigator.clipboard.writeText(toMarkdown(current, getLang()))
@@ -654,23 +700,43 @@ document.addEventListener('click', async e => {
     } catch { notify(tr('剪贴板不可用，请从预览区复制或下载 .md')) }
   } else if (action === 'md') download(current.id+'.md',toMarkdown(current, getLang()))
   else if (action === 'json') download(current.id+'.roast-record.json',JSON.stringify(current,null,2))
-  else if (action === 'backup') download('RoastLoch-backup.json',JSON.stringify({records},null,2))
-  else if (action === 'delete' && local.has(current.id)) {
-    if (current.id === next.status.active) return notify(tr('请等本炉同步结束后再删除'))
-    const message = archive.has(current.id)?tr('将丢弃本机修改，恢复静态档案。'):tr('将从本机浏览器删除此炉和所有笔记。')
-    const cloud = github.status.configured ? tr('同步时也会移除其他设备上的该炉本机副本。') : ''
-    if (!confirm([message,cloud,tr('确定继续？')].filter(Boolean).join(' '))) return
+  else if (action === 'delete' || action === 'revert') {
+    const revert = action === 'revert', original = archive.has(current.id)
+    if (revert && !(original && local.has(current.id))) return
+    if (current.id === next.status.active) {
+      const message = tr('请等本炉同步结束后再删除')
+      if (drawer.open) {
+        $('#form-error').textContent = message
+        $('#form-error').scrollIntoView({block:'nearest'})
+      } else notify(message)
+      return
+    }
+    const roast = {batch:current.batchNo, name:current.bean.name}
+    const message = revert ? tr('将丢弃「{batch} · {name}」的本机修改，还原静态档案。',roast)
+      : tr('将删除「{batch} · {name}」及其所有笔记。',roast)
+    const cloud = github.status.configured ? tr('同步时也会移除云端和其他设备上的副本。') : ''
+    const restore = original && !revert ? tr('内置档案之后仍可在「连接与导入」恢复。') : ''
+    if (!confirm([message,cloud,restore,tr('确定继续？')].filter(Boolean).join(' '))) return
+    if (drawer.open) drawer.close()
     writing = true
     next.pause()
     const removed = current
+    const index = records.indexOf(removed)
+    const adjacent = records[index+1] ?? records[index-1]
     try {
-      await deleteLocal(current.id)
-      local.delete(current.id)
-      github.recordDelete(current.id)
+      await deleteLocal(removed.id)
+      local.delete(removed.id)
+      const at = new Date().toISOString()
+      if (revert) preference('restored.' + removed.id,at)
+      else if (original) {
+        hidden.set(removed.id,at)
+        saveHidden(hidden)
+      }
+      github.recordDelete(removed.id,at)
       github.scheduleSync()
-      merge(current.id)
+      merge(revert ? removed.id : adjacent?.id)
       render()
-      notify(tr('本机记录已移除'))
+      notify(revert ? tr('已还原为静态档案') : tr('已删除炉次'))
     } catch (error) { notify(tr('删除失败') + ' · ' + errorText(error.message)) }
     finally {
       writing = false
@@ -701,11 +767,12 @@ drawer.addEventListener('close', () => { editAgain = null; resumeSync?.() })
 async function init() {
   const [bundled, saved] = await Promise.allSettled([loadArchive(),loadLocal()])
   for (const r of bundled.value ?? []) archive.set(r.id,r)
-  for (const r of saved.value ?? []) local.set(r.id,r)
+  for (const r of saved.value ?? []) setLocal(r)
   merge(preference('current'))
   github = connectGitHubSync({
     getLocal() {
       if (saved.reason) throw Error('本机档案未能完整读取，请重新打开页面')
+      hiddenBeforeSync = new Map(hidden)
       if (!next.status.active) return local
       const savedRows = new Map(local)
       savedRows.delete(next.status.active)

@@ -16,8 +16,9 @@ function notes(name, title, value) {
   return `<label class="wide">${title}<textarea rows="4" name="${name}">${esc(value)}</textarea></label>`
 }
 
-export function editForm(r) {
+export function editForm(r, { canDelete = false } = {}) {
   const {bean:b,roast:p,events:e,cupping:c} = r
+  const remove = canDelete ? `<button class="link danger push-end" type="button" data-action="delete">${tr('删除炉次')}</button>` : ''
   return `<form id="editor">
     <h3>${tr('豆种与批次')}</h3>
     <div class="fields">
@@ -53,7 +54,7 @@ export function editForm(r) {
       ${notes('cupping.notes',tr('杯测手记'),c.notes)}
     </div>
     <div class="actions sticky"><button class="primary" type="submit">${tr('保存到本机浏览器')}</button>
-      <button class="outline" type="button" data-close>${tr('取消')}</button></div>
+      <button class="outline" type="button" data-close>${tr('取消')}</button>${remove}</div>
   </form>`
 }
 

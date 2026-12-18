@@ -32,6 +32,20 @@ export const saveLocal = (rows, removed = []) => transact('readwrite', store => 
 })
 export const deleteLocal = id => saveLocal([], [id])
 
+export function loadHidden() {
+  try {
+    const data = JSON.parse(preference('hidden'))
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      return new Map(Object.entries(data).filter(([,at]) => typeof at === 'string' && Number.isFinite(Date.parse(at))))
+    }
+  } catch { /* 忽略损坏的隐藏清单。 */ }
+  return new Map()
+}
+
+export function saveHidden(map) {
+  preference('hidden', JSON.stringify(Object.fromEntries(map)))
+}
+
 export async function loadArchive() {
   const read = async name => {
     const response = await fetch(import.meta.env.BASE_URL + 'data/roasts/' + name + '.json', { cache: 'no-cache' })

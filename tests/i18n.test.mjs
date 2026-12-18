@@ -82,7 +82,7 @@ test('六维键、阶段、节点、表头和错误随语言变化，切换后�
   const label = sourceLabel(r,false)
   const cover = coverPage(r,label,4,false)
   for (const value of ['手写豆名','手写笔记','冲煮笔记','Aroma','Day 2','Development','Jump to FC']) assert.ok(cover.includes(value))
-  const data = dataPage([r],r,label,true,true)
+  const data = dataPage([r],r,label,true,true,2)
   assert.match(data,/Open NEXT Console/)
   assert.match(data,/Sync to RoastLoch/)
   assert.equal(t('en', 'RoastLoch. 咖啡烘焙记录本'), 'RoastLoch. Coffee Roast Journal')
@@ -94,7 +94,9 @@ test('六维键、阶段、节点、表头和错误随语言变化，切换后�
   const md = toMarkdown(r,'en')
   assert.equal(md.split('\n---\n')[0],toMarkdown(r).split('\n---\n')[0])
   assert.match(md,/## Roast profile/)
-  for (const html of [cover,corridorPage([r],r),comparison([r],r,r,true),data,editForm(r),md.split('\n---\n')[1]]) {
+  for (const html of [cover,corridorPage([r],r),comparison([r],r,r,true),data,editForm(r,{canDelete:true}),
+    coverPage(null,'',4,false,2),corridorPage([],null),comparison([],null,null,false),
+    dataPage([],null,'',false,false,2),md.split('\n---\n')[1]]) {
     const shell = html.replaceAll(/手写豆名|手写笔记|冲煮笔记|name="ratings\.[^"]+"|value="浅烘"/g,'')
     assert.doesNotMatch(shell,/\p{Script=Han}/u)
   }

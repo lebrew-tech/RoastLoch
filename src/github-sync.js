@@ -42,12 +42,12 @@ export function connectGitHubSync({ getLocal, applySync, onStatus, notify }) {
     return { ...validateSyncConfig({ repo, branch:branch?.trim() || 'main', token:token || config?.token }), auto:!!auto }
   }
 
-  function mark(id, remove) {
+  function mark(id, at) {
     if (!config) return
     try {
       const deleted = new Map(Object.entries(readDeleted()))
-      if (remove && !deleted.delete(id)) return
-      if (!remove) deleted.set(id, new Date().toISOString())
+      if (at) deleted.set(id, at)
+      else if (!deleted.delete(id)) return
       localStorage.setItem(deletedKey, JSON.stringify(Object.fromEntries(deleted)))
     } catch {
       status.error = '无法保存删除标记，请检查浏览器存储权限'
@@ -73,7 +73,9 @@ export function connectGitHubSync({ getLocal, applySync, onStatus, notify }) {
           fetchImpl:(url, init) => fetch(url, { ...init, signal })
         })
         if (signal.aborted) continue
-        if (result.pulled.length || result.deletedLocal.length) await applySync(result, before, signal)
+        if (result.pulled.length || result.deletedLocal.length || Object.keys(result.mergedDeleted).length) {
+          await applySync(result, before, signal)
+        }
         if (signal.aborted) continue
         const { pulled, pushed, deletedLocal, deletedRemote, mergedDeleted } = result
         // 请求期间可能刚删除或重建了同一锅，保留这些本机操作。
@@ -135,8 +137,8 @@ export function connectGitHubSync({ getLocal, applySync, onStatus, notify }) {
 
   return {
     status, syncNow, scheduleSync,
-    recordDelete:id => mark(id,false),
-    clearDelete:id => mark(id,true),
+    recordDelete:(id, at = new Date().toISOString()) => mark(id,at),
+    clearDelete:id => mark(id),
     prepareImport(rows) {
       if (!config) return rows
       // 仅在明确恢复已删除的 ID 时重置时间，普通备份保留原时间以免盖过新手记。
