@@ -18,8 +18,23 @@ const fields = (keys, schema) => Object.fromEntries(keys.map(k => [k, schema]))
 const object = (properties, required = []) => ({ type:'object', properties, required, additionalProperties:false })
 const patch = properties => ({ ...object(properties), minProperties:1 })
 const writes = new Set(['add_brew_log','update_roast_profile','update_roast_notes'])
+// Write semantics: notes/profile can overwrite existing fields (destructive);
+// notes append and brew logs add a new entry on every call (not idempotent),
+// while re-applying the same profile patch changes nothing further.
+// Every tool may reach the external GitHub archive, so all are open-world.
+const writeHints = {
+  update_roast_notes:{ destructiveHint:true, idempotentHint:false },
+  add_brew_log:{ destructiveHint:false, idempotentHint:false },
+  update_roast_profile:{ destructiveHint:true, idempotentHint:true }
+}
 const tool = (name, description, inputSchema) => ({
-  name, description, inputSchema, annotations:{ readOnlyHint:!writes.has(name) }
+  name, description, inputSchema,
+  annotations:{
+    readOnlyHint:!writes.has(name),
+    destructiveHint:writeHints[name]?.destructiveHint ?? false,
+    idempotentHint:writeHints[name]?.idempotentHint ?? true,
+    openWorldHint:true
+  }
 })
 
 export const tools = [

@@ -81,6 +81,12 @@ test('MCP 协商版本、保留请求 ID、忽略通知并列出七项工具及�
     assert.equal(inputSchema.type, 'object')
     assert.equal(inputSchema.additionalProperties, false)
   }
+  const hints = Object.fromEntries(tools.map(row => [row.name, row.annotations]))
+  for (const name of ['list_roasts', 'get_roast', 'compare_roasts', 'analyze_roast'])
+    assert.deepEqual(hints[name], { readOnlyHint:true, destructiveHint:false, idempotentHint:true, openWorldHint:true }, name)
+  assert.deepEqual(hints.update_roast_notes, { readOnlyHint:false, destructiveHint:true, idempotentHint:false, openWorldHint:true })
+  assert.deepEqual(hints.add_brew_log, { readOnlyHint:false, destructiveHint:false, idempotentHint:false, openWorldHint:true })
+  assert.deepEqual(hints.update_roast_profile, { readOnlyHint:false, destructiveHint:true, idempotentHint:true, openWorldHint:true })
 })
 
 test('MCP 列表、检索、摘要资源、Markdown 卡片与非法路径', async t => {
